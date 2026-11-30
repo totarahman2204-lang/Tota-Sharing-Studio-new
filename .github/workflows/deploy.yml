@@ -3,7 +3,15 @@ name: Build APK Tota Sharing Studio
 on:
   push:
     branches: ["main", "master"]
+  pull_request:
+    branches: ["main", "master"]
   workflow_dispatch:
+
+env:
+  APP_NAME: "Tota Sharing Studio"
+  PACKAGE_ID: "com.totasharing.studio"
+  APK_OUTPUT_NAME: "Tota-Sharing-Studio-APK"
+  GRADLE_VERSION: "9.3.1"
 
 jobs:
   build-android:
@@ -17,31 +25,57 @@ jobs:
       - name: Setup Java (JDK 21)
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '21'
+          distribution: "temurin"
+          java-version: "21"
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
       - name: Setup Android SDK Packages & Licenses
         run: |
-          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
-          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
-          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --update || true
-          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" \
-            "platform-tools" \
-            "build-tools;36.0.0" \
-            "platforms;android-36" \
-            "platforms;android-36.1" || true
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}"
+          echo "sdk.dir=$SDK_DIR" > local.properties
+
+          SDKMANAGER=""
+          if [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="$SDK_DIR/cmdline-tools/latest/bin/sdkmanager"
+          elif command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="sdkmanager"
+          else
+            SDKMANAGER=$(find "$SDK_DIR" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
+          fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" \
+              "platform-tools" \
+              "platforms;android-35" \
+              "platforms;android-36" \
+              "build-tools;35.0.0" \
+              "build-tools;36.0.0" || true
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+          fi
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '9.3.1'
+          gradle-version: ${{ env.GRADLE_VERSION }}
+
+      - name: Configure App Name & Package ID
+        run: |
+          for f in app/build.gradle app/build.gradle.kts build.gradle build.gradle.kts; do
+            if [ -f "$f" ]; then
+              sed -i -E "s/(applicationId[[:space:]]*=*[[:space:]]*[\"'])[^\"']+([\"'])/\1${PACKAGE_ID}\2/g" "$f"
+              sed -i -E "s/(namespace[[:space:]]*=*[[:space:]]*[\"'])[^\"']+([\"'])/\1${PACKAGE_ID}\2/g" "$f"
+            fi
+          done
+
+          find . -path "*/res/values*/strings.xml" -type f | while read -r xml; do
+            sed -i -E "s|(<string name=\"app_name\">)[^<]*(</string>)|\1${APP_NAME}\2|g" "$xml"
+          done
 
       - name: Prepare Signing Keystore & Environment
         run: |
-          rm -f local.properties
           if [ -f "debug.keystore.base64" ] && [ ! -s "debug.keystore" ]; then
             base64 -d debug.keystore.base64 > debug.keystore
           fi
@@ -61,11 +95,33 @@ jobs:
           fi
 
       - name: Build Debug APK
-        run: gradle :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace
+        run: |
+          set +e
+          gradle :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace 2>&1 | tee "${{ runner.temp }}/gradle_build.log"
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "=========================================="
+            echo "RINGKASAN ERROR GRADLE / KOMPILASI:"
+            echo "=========================================="
+            grep -E "FAILURE:|> Task .* FAILED|e: |error:|Caused by:|Execution failed for task" "${{ runner.temp }}/gradle_build.log" | head -n 35
+            exit "$EXIT_CODE"
+          fi
+
+      - name: Collect APK Artifact
+        run: |
+          mkdir -p "${{ github.workspace }}/output_apk"
+          FOUND_APK=$(find "${{ github.workspace }}" -path "*/build/outputs/apk/debug/*.apk" -type f | head -n 1)
+          if [ -z "$FOUND_APK" ]; then
+            echo "APK tidak ditemukan di build/outputs/apk/debug/"
+            exit 1
+          fi
+          cp "$FOUND_APK" "${{ github.workspace }}/output_apk/${APK_OUTPUT_NAME}.apk"
+          ls -lh "${{ github.workspace }}/output_apk/"
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Tota-Sharing-Studio-APK
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          name: ${{ env.APK_OUTPUT_NAME }}
+          path: output_apk/*.apk
