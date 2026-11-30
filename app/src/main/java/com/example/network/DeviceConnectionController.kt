@@ -214,11 +214,11 @@ class DeviceConnectionController(private val appContext: Context) {
         val softAp = reservation.softApConfiguration
         val ssid =
           if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            softAp?.wifiSsid?.toString()?.trim('"') ?: softAp?.ssid
+            softAp.wifiSsid?.toString()?.trim('"') ?: softAp.ssid
           } else {
-            softAp?.ssid
+            softAp.ssid
           }
-        ssid to softAp?.passphrase
+        ssid to softAp.passphrase
       } else {
         val cfg = reservation.wifiConfiguration
         cfg?.SSID?.trim('"') to cfg?.preSharedKey

@@ -350,12 +350,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
           setDataAndType(Uri.parse(uriStr), record.mimeType)
           addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
         }
-      ContextCompat.startActivity(
-        appContext,
+      appContext.startActivity(
         Intent.createChooser(intent, record.fileName).apply {
           addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        },
-        null,
+        }
       )
     } catch (_: Exception) {
       _toastEvents.tryEmit("Tidak ada app untuk ${record.fileName}")
@@ -369,12 +367,10 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
         putExtra(Intent.EXTRA_TEXT, url)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
-    ContextCompat.startActivity(
-      appContext,
+    appContext.startActivity(
       Intent.createChooser(intent, "Bagikan URL").apply {
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-      },
-      null,
+      }
     )
   }
 
