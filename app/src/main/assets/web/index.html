@@ -309,16 +309,40 @@
 
       <section class="panel">
         <div class="panel-head">
+          <h2 class="panel-title">📷 Kamera Live (HP ↔ Web / OBS)</h2>
+          <span id="camBadge" style="font-size:0.76rem; color:var(--cyan);">Kamera Idle</span>
+        </div>
+        <div style="position:relative; background:#05080f; border:1px solid var(--border); border-radius:12px; overflow:hidden; aspect-ratio:16/9; display:grid; place-items:center; margin-bottom:10px;">
+          <img id="liveCamImg" alt="Live Kamera" style="width:100%; height:100%; object-fit:contain; display:none;" />
+          <video id="localCamVideo" autoplay muted playsinline style="width:100%; height:100%; object-fit:cover; display:none; transform:scaleX(-1);"></video>
+          <div id="camIdleText" style="font-size:0.8rem; color:var(--muted); text-align:center; padding:12px;">
+            Ketuk <strong>Share Cam</strong> di HP atau <strong>Bagikan Kamera PC</strong> di sini.
+          </div>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
+          <button class="btn btn-primary btn-sm" id="btnWebCam" onclick="toggleWebCam()">📹 Bagikan Kamera Web/PC</button>
+          <button class="btn btn-sm" id="btnCycleCam" onclick="cycleWebCam()" style="display:none;">🔄 Ganti Webcam</button>
+          <a class="btn btn-sm" href="/api/camera/snapshot.jpg" target="_blank">📸 Snapshot</a>
+          <a class="btn btn-sm" href="/obs-camera" target="_blank">📺 Buka OBS Kamera</a>
+        </div>
+        <div style="font-size:0.74rem; color:var(--muted);">
+          OBS Browser Cam: <code id="obsCamUrl" style="color:var(--cyan);">/obs-camera</code>
+          &nbsp;|&nbsp; Desktop/OBS MJPEG: <code id="obsMjpegUrl" style="color:var(--emerald);">/api/camera/stream.mjpeg</code>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
           <h2 class="panel-title">🎙 Audio P2P &amp; OBS Studio</h2>
           <span id="audioMicBadge" style="font-size:0.76rem; color:var(--cyan);">Menghubungkan...</span>
         </div>
         <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
           <button class="btn btn-sm" id="btnWinSpeaker" onclick="toggleWinSpeaker()">🔊 Dengar di PC</button>
           <button class="btn btn-primary btn-sm" id="btnWinMic" onclick="toggleWinMic()">🎤 Mic PC</button>
-          <a class="btn btn-sm" href="/obs-audio" target="_blank">📺 Buka OBS Source</a>
+          <a class="btn btn-sm" href="/obs-audio" target="_blank">📺 Buka OBS Audio</a>
         </div>
         <div style="font-size:0.75rem; color:var(--muted); margin-bottom:6px;">
-          OBS Browser Source: <code id="obsBrowserUrl" style="color:var(--cyan);">/obs-audio</code>
+          OBS Browser Audio: <code id="obsBrowserUrl" style="color:var(--cyan);">/obs-audio</code>
           &nbsp;|&nbsp; OBS Media WAV: <code id="obsWavUrl" style="color:var(--emerald);">/api/audio/stream.wav</code>
         </div>
         <div class="progress-track" style="margin:6px 0 0;"><div class="progress-fill" id="winAudioMeter"></div></div>
@@ -914,13 +938,22 @@ let micStream = null;
 let micProcessor = null;
 
 function ensureAudioCtx() {
-  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000, latencyHint: 'interactive' });
   if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function softLimit(x) {
+  const ax = Math.abs(x);
+  if (ax <= 0.78) return x;
+  const excess = ax - 0.78;
+  return Math.sign(x) * (0.78 + 0.17 * (excess / (0.17 + excess)));
 }
 
 function initAudioWs() {
   document.getElementById('obsBrowserUrl').textContent = `${location.origin}/obs-audio`;
   document.getElementById('obsWavUrl').textContent = `${location.origin}/api/audio/stream.wav`;
+  document.getElementById('obsCamUrl').textContent = `${location.origin}/obs-camera`;
+  document.getElementById('obsMjpegUrl').textContent = `${location.origin}/api/camera/stream.mjpeg`;
   const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
   audioWs = new WebSocket(`${proto}//${location.host}/ws/audio?name=Windows%20Browser`);
   audioWs.binaryType = 'arraybuffer';
@@ -946,7 +979,7 @@ function initAudioWs() {
     const floats = new Float32Array(int16.length);
     let sum = 0;
     for (let i = 0; i < int16.length; i++) {
-      const f = int16[i] / 32768.0;
+      const f = softLimit(int16[i] / 32768.0);
       floats[i] = f;
       sum += f * f;
     }
@@ -960,13 +993,13 @@ function initAudioWs() {
     src.buffer = buf;
     src.connect(audioCtx.destination);
     const now = audioCtx.currentTime;
-    if (nextPlayTime < now || nextPlayTime > now + 0.25) nextPlayTime = now + 0.03;
+    if (nextPlayTime < now || nextPlayTime > now + 0.06) nextPlayTime = now + 0.012;
     src.start(nextPlayTime);
     nextPlayTime += buf.duration;
   };
   audioWs.onclose = () => {
     document.getElementById('audioMicBadge').textContent = 'Menyambung ulang...';
-    setTimeout(initAudioWs, 2000);
+    setTimeout(initAudioWs, 1500);
   };
 }
 
@@ -977,6 +1010,8 @@ function toggleWinSpeaker() {
   btn.classList.toggle('btn-emerald', winSpeakerOn);
   btn.textContent = winSpeakerOn ? '🔊 Speaker Aktif' : '🔊 Dengar di PC';
 }
+
+let webGateEnv = 1.0;
 
 async function toggleWinMic() {
   if (winMicOn) {
@@ -989,9 +1024,11 @@ async function toggleWinMic() {
   }
   try {
     ensureAudioCtx();
-    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+    });
     const src = audioCtx.createMediaStreamSource(micStream);
-    micProcessor = audioCtx.createScriptProcessor(1024, 1, 1);
+    micProcessor = audioCtx.createScriptProcessor(512, 1, 1);
     const silentGain = audioCtx.createGain();
     silentGain.gain.value = 0;
     src.connect(micProcessor);
@@ -1007,9 +1044,14 @@ async function toggleWinMic() {
     micProcessor.onaudioprocess = e => {
       if (!winMicOn || !audioWs || audioWs.readyState !== 1) return;
       const input = e.inputBuffer.getChannelData(0);
+      let sum = 0;
+      for (let i = 0; i < input.length; i++) sum += input[i] * input[i];
+      const rms = Math.sqrt(sum / Math.max(1, input.length));
+      const targetGate = rms < 0.005 ? 0.03 : 1.0;
+      webGateEnv += (targetGate - webGateEnv) * (targetGate > webGateEnv ? 0.55 : 0.14);
       const pcm = new Int16Array(input.length);
       for (let i = 0; i < input.length; i++) {
-        const s = Math.max(-1, Math.min(1, input[i]));
+        const s = softLimit(input[i] * webGateEnv);
         pcm[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
       }
       audioWs.send(pcm.buffer);
@@ -1031,6 +1073,136 @@ function stopWinMic(sendRelease) {
   btn.textContent = '🎤 Mic PC';
 }
 
+// --- Bidirectional Live Camera WebSocket ---
+let camWs = null;
+let camStream = null;
+let camTimer = null;
+let webCamOn = false;
+let camDeviceIds = [];
+let camDeviceIdx = 0;
+let lastCamObjUrl = null;
+const camCanvas = document.createElement('canvas');
+const camCtx = camCanvas.getContext('2d');
+
+function initCameraWs() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  camWs = new WebSocket(`${proto}//${location.host}/ws/camera?name=Windows%20Webcam`);
+  camWs.binaryType = 'arraybuffer';
+  camWs.onmessage = ev => {
+    if (typeof ev.data === 'string') {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'camera_revoked') {
+          stopWebCam(false);
+        } else if (msg.type === 'camera_state') {
+          document.getElementById('camBadge').textContent =
+            msg.activeCameraName ? `Live: ${msg.activeCameraName}` : 'Kamera Idle';
+          if (!msg.activeCameraName && !webCamOn) {
+            document.getElementById('liveCamImg').style.display = 'none';
+            document.getElementById('camIdleText').style.display = 'block';
+          }
+        }
+      } catch (_) {}
+      return;
+    }
+    if (webCamOn) return;
+    const blob = new Blob([ev.data], { type: 'image/jpeg' });
+    const url = URL.createObjectURL(blob);
+    const img = document.getElementById('liveCamImg');
+    img.src = url;
+    img.style.display = 'block';
+    document.getElementById('localCamVideo').style.display = 'none';
+    document.getElementById('camIdleText').style.display = 'none';
+    if (lastCamObjUrl) URL.revokeObjectURL(lastCamObjUrl);
+    lastCamObjUrl = url;
+  };
+  camWs.onclose = () => {
+    setTimeout(initCameraWs, 1500);
+  };
+}
+
+async function toggleWebCam() {
+  if (webCamOn) {
+    stopWebCam(true);
+    return;
+  }
+  await startWebCamWithIndex(camDeviceIdx);
+}
+
+async function cycleWebCam() {
+  if (!camDeviceIds.length) return;
+  camDeviceIdx = (camDeviceIdx + 1) % camDeviceIds.length;
+  stopWebCam(false);
+  await startWebCamWithIndex(camDeviceIdx);
+}
+
+async function startWebCamWithIndex(idx) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    alert('Kamera browser memerlukan akses localhost/HTTPS. Gunakan HP sebagai Kamera.');
+    return;
+  }
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    camDeviceIds = devs.filter(d => d.kind === 'videoinput').map(d => d.deviceId);
+    const deviceId = camDeviceIds[idx % Math.max(1, camDeviceIds.length)];
+    const constraints = {
+      video: deviceId
+        ? { deviceId: { exact: deviceId }, width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 24 } }
+        : { width: { ideal: 960 }, height: { ideal: 540 }, frameRate: { ideal: 24 } }
+    };
+    camStream = await navigator.mediaDevices.getUserMedia(constraints);
+    const vid = document.getElementById('localCamVideo');
+    vid.srcObject = camStream;
+    vid.style.display = 'block';
+    document.getElementById('liveCamImg').style.display = 'none';
+    document.getElementById('camIdleText').style.display = 'none';
+    document.getElementById('btnCycleCam').style.display = camDeviceIds.length > 1 ? 'inline-flex' : 'none';
+    if (camWs && camWs.readyState === 1) {
+      camWs.send(JSON.stringify({ type: 'claim_camera' }));
+    }
+    webCamOn = true;
+    const btn = document.getElementById('btnWebCam');
+    btn.classList.add('btn-danger');
+    btn.textContent = '⏹ Stop Kamera PC';
+
+    let encoding = false;
+    camTimer = setInterval(() => {
+      if (!webCamOn || encoding || !camWs || camWs.readyState !== 1) return;
+      if (!vid.videoWidth || !vid.videoHeight) return;
+      encoding = true;
+      camCanvas.width = 854;
+      camCanvas.height = Math.round((vid.videoHeight / vid.videoWidth) * 854);
+      camCtx.drawImage(vid, 0, 0, camCanvas.width, camCanvas.height);
+      camCanvas.toBlob(async blob => {
+        try {
+          if (blob && webCamOn && camWs && camWs.readyState === 1) {
+            camWs.send(await blob.arrayBuffer());
+          }
+        } catch (_) {}
+        encoding = false;
+      }, 'image/jpeg', 0.72);
+    }, 44);
+  } catch (e) {
+    alert('Tidak dapat mengakses kamera PC: ' + e.message);
+  }
+}
+
+function stopWebCam(sendRelease) {
+  webCamOn = false;
+  if (camTimer) { clearInterval(camTimer); camTimer = null; }
+  if (sendRelease && camWs && camWs.readyState === 1) {
+    camWs.send(JSON.stringify({ type: 'release_camera' }));
+  }
+  if (camStream) { camStream.getTracks().forEach(t => t.stop()); camStream = null; }
+  const vid = document.getElementById('localCamVideo');
+  vid.srcObject = null;
+  vid.style.display = 'none';
+  document.getElementById('btnCycleCam').style.display = 'none';
+  const btn = document.getElementById('btnWebCam');
+  btn.classList.remove('btn-danger');
+  btn.textContent = '📹 Bagikan Kamera Web/PC';
+}
+
 async function refreshAll() {
   const ok = await loadInfo();
   if (ok) {
@@ -1040,6 +1212,7 @@ async function refreshAll() {
 
 refreshAll();
 initAudioWs();
+initCameraWs();
 setInterval(() => { loadInfo(); loadClips(); }, 4000);
 </script>
 </body>

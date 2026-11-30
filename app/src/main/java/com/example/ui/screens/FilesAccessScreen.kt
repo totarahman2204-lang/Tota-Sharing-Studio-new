@@ -24,6 +24,7 @@ import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.DownloadDone
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -53,6 +54,7 @@ fun FilesAccessScreen(
   quickFiles: List<SharedQuickFile>,
   uploadDestinationId: String,
   onMountFolderClick: () -> Unit,
+  onPickSaveFolderClick: () -> Unit,
   onUnmountFolder: (String) -> Unit,
   onPickMediaClick: () -> Unit,
   onPickDocumentsClick: () -> Unit,
@@ -256,35 +258,63 @@ fun FilesAccessScreen(
         }
       }
 
-      // Compact Upload Destination Selector
+      // Custom Save Location Selector (Default: Download)
       item {
+        val activeCustomFolder =
+          mountedFolders.firstOrNull { it.id == uploadDestinationId && it.canWrite }
+        val activeSaveName =
+          activeCustomFolder?.displayName ?: "Download / Tota Sharing Studio (Default)"
+
         Surface(
           shape = RoundedCornerShape(16.dp),
           color = MaterialTheme.colorScheme.surface,
           border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(
+              modifier = Modifier.fillMaxWidth(),
+              horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-              Icon(
-                Icons.Rounded.DownloadDone,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.size(16.dp),
-              )
-              Text(
-                text = "Tujuan Terima File",
-                fontSize = 12.sp,
-                fontWeight = FontWeight.SemiBold,
-              )
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
+              ) {
+                Icon(
+                  Icons.Rounded.DownloadDone,
+                  contentDescription = null,
+                  tint = MaterialTheme.colorScheme.secondary,
+                  modifier = Modifier.size(16.dp),
+                )
+                Column {
+                  Text(
+                    text = "Lokasi Simpan File Diterima",
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                  )
+                  Text(
+                    text = "Aktif: $activeSaveName",
+                    fontSize = 11.sp,
+                    color = MaterialTheme.colorScheme.secondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                  )
+                }
+              }
+              FilledTonalButton(
+                onClick = onPickSaveFolderClick,
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                modifier = Modifier.minimumInteractiveComponentSize(),
+              ) {
+                Text("Pilih Folder", fontSize = 11.sp)
+              }
             }
 
             DestinationOption(
-              label = "Downloads / Tota Sharing Studio",
-              selected = uploadDestinationId == "downloads",
+              label = "Download / Tota Sharing Studio (Default)",
+              selected = uploadDestinationId == "downloads" || activeCustomFolder == null,
               onClick = { onSelectUploadDestination("downloads") },
             )
 

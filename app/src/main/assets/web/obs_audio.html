@@ -82,7 +82,12 @@ function connectWs() {
     const floats = new Float32Array(int16.length);
     let sum = 0;
     for (let i = 0; i < int16.length; i++) {
-      const f = int16[i] / 32768.0;
+      let f = int16[i] / 32768.0;
+      const ax = Math.abs(f);
+      if (ax > 0.78) {
+        const excess = ax - 0.78;
+        f = Math.sign(f) * (0.78 + 0.17 * (excess / (0.17 + excess)));
+      }
       floats[i] = f;
       sum += f * f;
     }
@@ -96,8 +101,8 @@ function connectWs() {
     src.connect(audioCtx.destination);
 
     const now = audioCtx.currentTime;
-    if (nextPlayTime < now || nextPlayTime > now + 0.25) {
-      nextPlayTime = now + 0.03;
+    if (nextPlayTime < now || nextPlayTime > now + 0.06) {
+      nextPlayTime = now + 0.012;
     }
     src.start(nextPlayTime);
     nextPlayTime += buf.duration;

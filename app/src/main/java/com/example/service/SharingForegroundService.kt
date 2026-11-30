@@ -52,6 +52,7 @@ class SharingForegroundService : Service() {
         audioCoordinator,
       )
     ensureNotificationChannel()
+    com.example.notifications.StudioNotificationHelper.ensureChannels(applicationContext)
   }
 
   override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {

@@ -23,7 +23,7 @@ interface WsPeerTransport {
 }
 
 class WavStreamClient(val outputStream: OutputStream) {
-  val queue = ArrayBlockingQueue<ByteArray>(32)
+  val queue = ArrayBlockingQueue<ByteArray>(8)
   @Volatile var active = true
 }
 

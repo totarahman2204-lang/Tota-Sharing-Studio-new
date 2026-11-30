@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tota Sharing Studio — OBS &amp; Desktop Camera Feed</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    background: #06090f; color: #f8fafc; overflow: hidden;
+    font-family: 'Segoe UI', system-ui, sans-serif;
+  }
+  .stage {
+    position: relative; width: 100%; height: 100%;
+    display: grid; place-items: center; background: #000;
+  }
+  #camFeed {
+    width: 100%; height: 100%; object-fit: contain; display: none;
+  }
+  .idle {
+    text-align: center; color: #94a3b8; padding: 24px;
+  }
+  .idle h2 { margin: 0 0 8px; color: #f1f5f9; font-size: 1.1rem; }
+  .idle p { margin: 0; font-size: 0.85rem; }
+  .hud {
+    position: absolute; top: 14px; left: 14px;
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 7px 12px; border-radius: 99px;
+    background: rgba(8, 12, 20, 0.78); border: 1px solid rgba(0, 212, 255, 0.35);
+    font-size: 12px; font-weight: 600; backdrop-filter: blur(8px);
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: #64748b; }
+  .dot.live { background: #10b981; box-shadow: 0 0 0 4px rgba(16, 185, 129, 0.22); }
+  body.clean .hud { display: none; }
+</style>
+</head>
+<body>
+<div class="stage">
+  <img id="camFeed" alt="Live P2P Camera" />
+  <div class="idle" id="idleBox">
+    <h2>Tota Live Camera Source</h2>
+    <p>Aktifkan <strong>Share Kamera</strong> di HP atau Browser untuk mulai mengirim video ke OBS / Desktop.</p>
+  </div>
+  <div class="hud">
+    <span class="dot" id="dot"></span>
+    <span id="ownerLabel">Menunggu kamera aktif...</span>
+  </div>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+if (params.get('clean') === '1') document.body.classList.add('clean');
+
+const img = document.getElementById('camFeed');
+const idle = document.getElementById('idleBox');
+const dot = document.getElementById('dot');
+const label = document.getElementById('ownerLabel');
+let activeObjectUrl = null;
+
+function connectCamWs() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${location.host}/ws/camera?name=OBS%20Camera`);
+  ws.binaryType = 'arraybuffer';
+
+  ws.onmessage = ev => {
+    if (typeof ev.data === 'string') {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'camera_state') {
+          if (msg.activeCameraName) {
+            dot.classList.add('live');
+            label.textContent = `Live: ${msg.activeCameraName}`;
+          } else {
+            dot.classList.remove('live');
+            label.textContent = 'Kamera Idle';
+            img.style.display = 'none';
+            idle.style.display = 'block';
+          }
+        }
+      } catch (_) {}
+      return;
+    }
+
+    const blob = new Blob([ev.data], { type: 'image/jpeg' });
+    const nextUrl = URL.createObjectURL(blob);
+    img.src = nextUrl;
+    img.style.display = 'block';
+    idle.style.display = 'none';
+    if (activeObjectUrl) URL.revokeObjectURL(activeObjectUrl);
+    activeObjectUrl = nextUrl;
+  };
+
+  ws.onclose = () => {
+    dot.classList.remove('live');
+    label.textContent = 'Menyambung ulang...';
+    setTimeout(connectCamWs, 1200);
+  };
+}
+
+connectCamWs();
+</script>
+</body>
+</html>

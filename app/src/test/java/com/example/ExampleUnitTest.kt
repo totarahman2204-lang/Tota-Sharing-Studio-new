@@ -102,23 +102,52 @@ class ExampleUnitTest {
   fun `audio hub broker routes active mic frames and builds valid wav streaming header`() {
     val engine = P2pAudioEngine()
     val broker = AudioHubBroker(engine) { "Device A" }
-    assertEquals(1920, P2pAudioEngine.FRAME_BYTES)
+    assertEquals(960, P2pAudioEngine.FRAME_BYTES)
 
     val wavHeader = AudioHubBroker.buildWavStreamingHeader()
     assertEquals(44, wavHeader.size)
     assertEquals("RIFF", String(wavHeader, 0, 4, StandardCharsets.US_ASCII))
     assertEquals("WAVE", String(wavHeader, 8, 4, StandardCharsets.US_ASCII))
+
+    // Verify zero-noise DSP & soft limiter never clips out-of-range
+    val loudFrame = ByteArray(P2pAudioEngine.FRAME_BYTES)
+    var i = 0
+    while (i + 1 < loudFrame.size) {
+      val s = Short.MAX_VALUE.toInt()
+      loudFrame[i] = (s and 0xFF).toByte()
+      loudFrame[i + 1] = ((s ushr 8) and 0xFF).toByte()
+      i += 2
+    }
+    val (cleaned, rms) = engine.processCleanMicFrame(loudFrame, 1.8f)
+    assertEquals(P2pAudioEngine.FRAME_BYTES, cleaned.size)
+    assertTrue(rms in 0f..1f)
+
     // Non-owner frame is ignored cleanly without throwing
     broker.publishPcmFrame("unknown-peer", ByteArray(P2pAudioEngine.FRAME_BYTES))
   }
 
   @Test
-  fun `embedded web portal and obs audio assets exist`() {
+  fun `camera hub broker stores and clears active jpeg frame`() {
+    val camBroker = com.example.camera.CameraHubBroker { "Device A" }
+    val sampleJpeg = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte())
+    camBroker.claimCameraForHost()
+    camBroker.publishJpegFrame(com.example.camera.CameraHubBroker.HOST_CAMERA_ID, sampleJpeg)
+    assertEquals(4, camBroker.latestJpeg()?.size)
+    assertEquals("Device A (HP)", camBroker.activeCameraOwnerName)
+    camBroker.releaseCameraForHost()
+    assertEquals(null, camBroker.latestJpeg())
+  }
+
+  @Test
+  fun `embedded web portal and obs audio camera assets exist`() {
     val webCandidates = listOf(File("src/main/assets/web/index.html"), File("app/src/main/assets/web/index.html"))
-    val obsCandidates = listOf(File("src/main/assets/web/obs_audio.html"), File("app/src/main/assets/web/obs_audio.html"))
+    val obsAudioCandidates = listOf(File("src/main/assets/web/obs_audio.html"), File("app/src/main/assets/web/obs_audio.html"))
+    val obsCamCandidates = listOf(File("src/main/assets/web/obs_camera.html"), File("app/src/main/assets/web/obs_camera.html"))
     val webFile = webCandidates.firstOrNull { it.exists() }
-    val obsFile = obsCandidates.firstOrNull { it.exists() }
-    assertTrue(webFile != null && webFile.readText().contains("/ws/audio"))
-    assertTrue(obsFile != null && obsFile.readText().contains("OBS"))
+    val obsAudioFile = obsAudioCandidates.firstOrNull { it.exists() }
+    val obsCamFile = obsCamCandidates.firstOrNull { it.exists() }
+    assertTrue(webFile != null && webFile.readText().contains("/ws/audio") && webFile.readText().contains("/ws/camera"))
+    assertTrue(obsAudioFile != null && obsAudioFile.readText().contains("OBS"))
+    assertTrue(obsCamFile != null && obsCamFile.readText().contains("/ws/camera"))
   }
 }

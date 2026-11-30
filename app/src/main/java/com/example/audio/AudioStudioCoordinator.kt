@@ -1,7 +1,13 @@
 package com.example.audio
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.camera.view.PreviewView
+import androidx.lifecycle.LifecycleOwner
+import com.example.camera.CameraHubBroker
+import com.example.camera.P2pCameraClient
+import com.example.camera.PhoneCameraStreamer
 import com.example.data.StudioRepository
 import com.example.model.AudioConnectionMode
 import com.example.model.AudioPeerInfo
@@ -19,18 +25,26 @@ class AudioStudioCoordinator(
   private val repository: StudioRepository,
 ) {
 
-  val audioEngine = P2pAudioEngine()
+  val audioEngine = P2pAudioEngine(appContext)
   val hubBroker =
     AudioHubBroker(
       audioEngine = audioEngine,
       getHostDeviceName = { repository.currentConfig.value.deviceName },
     )
+  val cameraBroker =
+    CameraHubBroker(
+      getHostDeviceName = { repository.currentConfig.value.deviceName },
+    )
+  val cameraStreamer = PhoneCameraStreamer(appContext)
   val videoMuxer = RemoteAudioVideoMuxer(appContext, audioEngine)
 
   private val _state = MutableStateFlow(AudioStudioState())
   val state: StateFlow<AudioStudioState> = _state.asStateFlow()
 
+  val remoteCameraBitmap: StateFlow<Bitmap?> = cameraBroker.remotePreviewBitmap
+
   private var peerClient: P2pAudioClient? = null
+  private var peerCameraClient: P2pCameraClient? = null
   private var peerSelfId: String? = null
 
   init {
@@ -41,8 +55,37 @@ class AudioStudioCoordinator(
 
     hubBroker.setOnHostMicRevokedListener {
       audioEngine.stopLocalMic()
-      _state.update { it.copy(isLocalMicOn = false, statusMessage = "Mic dialihkan ke perangkat lain") }
+      _state.update {
+        it.copy(
+          isLocalMicOn = false,
+          isAntiStoringGuardActive = false,
+          statusMessage = "Mic dialihkan ke perangkat lain",
+        )
+      }
     }
+
+    cameraBroker.setListeners(
+      onHostRevoked = {
+        cameraStreamer.stop()
+        _state.update {
+          it.copy(
+            isLocalCameraSharing = false,
+            statusMessage = "Sumber kamera beralih ke perangkat lain",
+          )
+        }
+      },
+      onStateChanged = { ownerId, ownerName ->
+        if (_state.value.mode == AudioConnectionMode.HUB_HOST) {
+          _state.update {
+            it.copy(
+              activeCameraOwnerId = ownerId,
+              activeCameraOwnerName = ownerName,
+              isLocalCameraSharing = (ownerId == CameraHubBroker.HOST_CAMERA_ID && it.isLocalCameraSharing),
+            )
+          }
+        }
+      },
+    )
   }
 
   fun syncHubPeersSnapshot(peers: List<AudioPeerInfo>, activeMicId: String?, activeMicName: String?) {
@@ -60,7 +103,9 @@ class AudioStudioCoordinator(
 
   fun connectAsPeer(hostAndPort: String) {
     stopLocalMic()
+    stopLocalCameraShare()
     peerClient?.disconnect()
+    peerCameraClient?.disconnect()
 
     _state.update {
       it.copy(
@@ -71,6 +116,37 @@ class AudioStudioCoordinator(
       )
     }
 
+    val camClient =
+      P2pCameraClient(
+        onRemoteFrame = { jpeg ->
+          if (!_state.value.isLocalCameraSharing) {
+            cameraBroker.updateRemotePreviewFromPeerClient(jpeg)
+          }
+        },
+        onCameraState = { activeId, activeName ->
+          _state.update {
+            it.copy(
+              activeCameraOwnerId = activeId,
+              activeCameraOwnerName = activeName,
+            )
+          }
+          if (activeName == null) {
+            cameraBroker.updateRemotePreviewFromPeerClient(null)
+          }
+        },
+        onCameraRevoked = {
+          cameraStreamer.stop()
+          _state.update {
+            it.copy(
+              isLocalCameraSharing = false,
+              statusMessage = "Kamera diambil alih perangkat lain",
+            )
+          }
+        },
+      )
+    peerCameraClient = camClient
+    camClient.connect(hostAndPort, repository.currentConfig.value.deviceName)
+
     val client =
       P2pAudioClient(
         audioEngine = audioEngine,
@@ -79,6 +155,7 @@ class AudioStudioCoordinator(
             it.copy(
               isPeerConnected = isConn,
               isLocalMicOn = if (!isConn) false else it.isLocalMicOn,
+              isAntiStoringGuardActive = if (!isConn) false else (it.isLocalMicOn && it.isSpeakerMonitorOn),
               peers = if (!isConn) emptyList() else it.peers,
               activeMicOwnerId = if (!isConn) null else it.activeMicOwnerId,
               activeMicOwnerName = if (!isConn) null else it.activeMicOwnerName,
@@ -101,7 +178,11 @@ class AudioStudioCoordinator(
         onMicRevoked = {
           audioEngine.stopLocalMic()
           _state.update {
-            it.copy(isLocalMicOn = false, statusMessage = "Mic diambil alih perangkat lain")
+            it.copy(
+              isLocalMicOn = false,
+              isAntiStoringGuardActive = false,
+              statusMessage = "Mic diambil alih perangkat lain",
+            )
           }
         },
       )
@@ -111,13 +192,19 @@ class AudioStudioCoordinator(
 
   fun switchToHostMode() {
     stopLocalMic()
+    stopLocalCameraShare()
     peerClient?.disconnect()
     peerClient = null
+    peerCameraClient?.disconnect()
+    peerCameraClient = null
+    cameraBroker.updateRemotePreviewFromPeerClient(null)
     peerSelfId = null
     _state.update {
       it.copy(
         mode = AudioConnectionMode.HUB_HOST,
         isPeerConnected = false,
+        activeCameraOwnerId = cameraBroker.activeCameraOwnerId,
+        activeCameraOwnerName = cameraBroker.activeCameraOwnerName,
         statusMessage = null,
       )
     }
@@ -141,7 +228,13 @@ class AudioStudioCoordinator(
       client.claimMic()
       val started = audioEngine.startLocalMic { pcm -> client.sendPcmFrame(pcm) }
       if (started) {
-        _state.update { it.copy(isLocalMicOn = true, statusMessage = "Mikrofon aktif (Peer)") }
+        _state.update {
+          it.copy(
+            isLocalMicOn = true,
+            isAntiStoringGuardActive = it.isSpeakerMonitorOn,
+            statusMessage = "Mikrofon aktif • Zero-Noise DSP",
+          )
+        }
       } else {
         client.releaseMic()
       }
@@ -151,7 +244,13 @@ class AudioStudioCoordinator(
       val started =
         audioEngine.startLocalMic { pcm -> hubBroker.publishPcmFrame(AudioHubBroker.HOST_ID, pcm) }
       if (started) {
-        _state.update { it.copy(isLocalMicOn = true, statusMessage = "Mikrofon aktif (Host)") }
+        _state.update {
+          it.copy(
+            isLocalMicOn = true,
+            isAntiStoringGuardActive = it.isSpeakerMonitorOn,
+            statusMessage = "Mikrofon aktif • Zero-Noise DSP",
+          )
+        }
       } else {
         hubBroker.releaseMicForHost()
       }
@@ -166,7 +265,7 @@ class AudioStudioCoordinator(
     } else {
       hubBroker.releaseMicForHost()
     }
-    _state.update { it.copy(isLocalMicOn = false) }
+    _state.update { it.copy(isLocalMicOn = false, isAntiStoringGuardActive = false) }
   }
 
   fun toggleSpeakerMonitor() {
@@ -176,19 +275,91 @@ class AudioStudioCoordinator(
     } else {
       audioEngine.stopSpeakerOutput()
     }
-    _state.update { it.copy(isSpeakerMonitorOn = next) }
+    _state.update {
+      it.copy(
+        isSpeakerMonitorOn = next,
+        isAntiStoringGuardActive = next && it.isLocalMicOn,
+      )
+    }
   }
 
   fun setMicGain(gain: Float) {
-    val clamped = gain.coerceIn(0.5f, 3.0f)
+    val clamped = gain.coerceIn(0.3f, 1.8f)
     audioEngine.micGain = clamped
     _state.update { it.copy(micGain = clamped) }
   }
 
   fun setSpeakerGain(gain: Float) {
-    val clamped = gain.coerceIn(0.5f, 3.0f)
+    val clamped = gain.coerceIn(0.2f, 1.6f)
     audioEngine.speakerGain = clamped
     _state.update { it.copy(speakerGain = clamped) }
+  }
+
+  fun bindAndStartCameraShare(
+    lifecycleOwner: LifecycleOwner,
+    previewView: PreviewView?,
+    useFront: Boolean = _state.value.useFrontCamera,
+  ) {
+    val mode = _state.value.mode
+    if (mode == AudioConnectionMode.PEER_CLIENT) {
+      val camClient = peerCameraClient ?: return
+      camClient.claimCamera()
+      cameraBroker.updateRemotePreviewFromPeerClient(null)
+      _state.update {
+        it.copy(
+          isLocalCameraSharing = true,
+          useFrontCamera = useFront,
+          statusMessage = "Kamera HP dibagikan ke Hub & OBS",
+        )
+      }
+      cameraStreamer.bindAndStream(
+        lifecycleOwner = lifecycleOwner,
+        previewView = previewView,
+        useFrontCamera = useFront,
+        onJpegFrame = { jpeg -> camClient.sendJpegFrame(jpeg) },
+        onError = { err ->
+          stopLocalCameraShare()
+          _state.update { it.copy(statusMessage = err) }
+        },
+      )
+    } else {
+      cameraBroker.claimCameraForHost()
+      _state.update {
+        it.copy(
+          isLocalCameraSharing = true,
+          useFrontCamera = useFront,
+          statusMessage = "Kamera HP live di Web & OBS Studio",
+        )
+      }
+      cameraStreamer.bindAndStream(
+        lifecycleOwner = lifecycleOwner,
+        previewView = previewView,
+        useFrontCamera = useFront,
+        onJpegFrame = { jpeg -> cameraBroker.publishJpegFrame(CameraHubBroker.HOST_CAMERA_ID, jpeg) },
+        onError = { err ->
+          stopLocalCameraShare()
+          _state.update { it.copy(statusMessage = err) }
+        },
+      )
+    }
+  }
+
+  fun flipSharedCamera(lifecycleOwner: LifecycleOwner, previewView: PreviewView?) {
+    val nextFront = !_state.value.useFrontCamera
+    _state.update { it.copy(useFrontCamera = nextFront) }
+    if (_state.value.isLocalCameraSharing) {
+      bindAndStartCameraShare(lifecycleOwner, previewView, nextFront)
+    }
+  }
+
+  fun stopLocalCameraShare() {
+    cameraStreamer.stop()
+    if (_state.value.mode == AudioConnectionMode.PEER_CLIENT) {
+      peerCameraClient?.releaseCamera()
+    } else {
+      cameraBroker.releaseCameraForHost()
+    }
+    _state.update { it.copy(isLocalCameraSharing = false) }
   }
 
   fun setRecordingState(recording: Boolean, durationSec: Long = 0L) {

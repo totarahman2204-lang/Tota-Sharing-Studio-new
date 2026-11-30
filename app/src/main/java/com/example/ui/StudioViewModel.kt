@@ -5,13 +5,16 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
+import androidx.camera.view.PreviewView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.viewModelScope
 import com.example.audio.AudioStudioCoordinator
 import com.example.data.StudioRepository
@@ -55,6 +58,7 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
   val transfers: StateFlow<List<TransferRecord>> = repository.transfers
   val clips: StateFlow<List<ClipMessage>> = repository.clips
   val audioState: StateFlow<AudioStudioState> = audioCoordinator.state
+  val remoteCameraBitmap: StateFlow<Bitmap?> = audioCoordinator.remoteCameraBitmap
 
   private val _awaitingConnectionForServer = MutableStateFlow(false)
   val awaitingConnectionForServer: StateFlow<Boolean> = _awaitingConnectionForServer.asStateFlow()
@@ -71,6 +75,11 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
     viewModelScope.launch(Dispatchers.IO) {
       repository.hydrateInitialState()
       refreshNetworkEndpoints()
+    }
+    viewModelScope.launch {
+      repository.incomingClipEvents.collect { clip ->
+        _toastEvents.tryEmit("Teks dari ${clip.sender} otomatis disalin")
+      }
     }
     registerNetworkListener()
   }
@@ -234,7 +243,28 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
   }
 
   fun setUploadDestination(folderId: String) {
-    viewModelScope.launch(Dispatchers.IO) { repository.setUploadDestinationFolderId(folderId) }
+    viewModelScope.launch(Dispatchers.IO) {
+      repository.setUploadDestinationFolderId(folderId)
+      val label =
+        if (folderId == "downloads") "Download (Default)"
+        else mountedFolders.value.firstOrNull { it.id == folderId }?.displayName ?: folderId
+      _toastEvents.tryEmit("Lokasi simpan: $label")
+    }
+  }
+
+  fun setCustomSaveFolder(treeUri: Uri) {
+    viewModelScope.launch(Dispatchers.IO) {
+      val mounted = fileGateway.registerMountedFolder(treeUri)
+      if (mounted == null) {
+        _toastEvents.tryEmit("Izin folder simpan ditolak")
+      } else if (!mounted.canWrite) {
+        _toastEvents.tryEmit("Folder \"${mounted.displayName}\" tidak bisa ditulis")
+      } else {
+        repository.addMountedFolder(mounted)
+        repository.setUploadDestinationFolderId(mounted.id)
+        _toastEvents.tryEmit("Lokasi simpan diatur ke: ${mounted.displayName}")
+      }
+    }
   }
 
   fun mountFolder(treeUri: Uri) {
@@ -305,6 +335,19 @@ class StudioViewModel(application: Application) : AndroidViewModel(application) 
 
   fun switchAudioToHostMode() {
     audioCoordinator.switchToHostMode()
+  }
+
+  fun startOrBindCameraShare(lifecycleOwner: LifecycleOwner, previewView: PreviewView?) {
+    audioCoordinator.bindAndStartCameraShare(lifecycleOwner, previewView)
+  }
+
+  fun flipSharedCamera(lifecycleOwner: LifecycleOwner, previewView: PreviewView?) {
+    audioCoordinator.flipSharedCamera(lifecycleOwner, previewView)
+  }
+
+  fun stopCameraShare() {
+    audioCoordinator.stopLocalCameraShare()
+    _toastEvents.tryEmit("Berbagi kamera dihentikan")
   }
 
   fun startRemoteAudioTrackForVideo(): File {

@@ -1,9 +1,13 @@
 package com.example.data
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -18,8 +22,11 @@ import com.example.model.TransferDirection
 import com.example.model.TransferRecord
 import com.example.model.TransferStatus
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -73,6 +80,9 @@ class StudioRepository(private val appContext: Context) {
 
   private val _clips = MutableStateFlow<List<ClipMessage>>(emptyList())
   val clips: StateFlow<List<ClipMessage>> = _clips.asStateFlow()
+
+  private val _incomingClipEvents = MutableSharedFlow<ClipMessage>(extraBufferCapacity = 16)
+  val incomingClipEvents: SharedFlow<ClipMessage> = _incomingClipEvents.asSharedFlow()
 
   private val _runtimeState = MutableStateFlow(ServerRuntimeState())
   val runtimeState: StateFlow<ServerRuntimeState> = _runtimeState.asStateFlow()
@@ -156,11 +166,30 @@ class StudioRepository(private val appContext: Context) {
     _quickFiles.value = emptyList()
   }
 
-  fun addClip(text: String, sender: String) {
+  fun addClip(text: String, sender: String, fromRemote: Boolean = false) {
     val clean = text.trim()
     if (clean.isEmpty()) return
     val msg = ClipMessage(id = UUID.randomUUID().toString(), text = clean, sender = sender)
     _clips.update { current -> (listOf(msg) + current).take(30) }
+    if (fromRemote) {
+      copyClipToSystemClipboard(clean)
+      _incomingClipEvents.tryEmit(msg)
+    }
+  }
+
+  private fun copyClipToSystemClipboard(text: String) {
+    val copyAction = Runnable {
+      try {
+        val cm = appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        cm?.setPrimaryClip(ClipData.newPlainText("Tota Studio Clip", text))
+      } catch (_: Exception) {
+      }
+    }
+    if (Looper.myLooper() == Looper.getMainLooper()) {
+      copyAction.run()
+    } else {
+      Handler(Looper.getMainLooper()).post(copyAction)
+    }
   }
 
   fun clearClips() {

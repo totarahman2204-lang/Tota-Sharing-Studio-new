@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
 import androidx.camera.lifecycle.ProcessCameraProvider
@@ -14,6 +15,7 @@ import androidx.camera.video.VideoRecordEvent
 import androidx.camera.view.PreviewView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -34,6 +37,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ScreenShare
+import androidx.compose.material.icons.automirrored.rounded.StopScreenShare
 import androidx.compose.material.icons.automirrored.rounded.VolumeOff
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.Cameraswitch
@@ -71,8 +76,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -81,6 +87,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.example.model.AudioConnectionMode
 import com.example.model.AudioStudioState
@@ -96,6 +103,7 @@ import java.util.Locale
 fun AudioStudioScreen(
   audioState: AudioStudioState,
   runtimeState: ServerRuntimeState,
+  remoteCameraBitmap: Bitmap?,
   onToggleMicRequested: () -> Unit,
   onToggleSpeaker: () -> Unit,
   onMicGainChange: (Float) -> Unit,
@@ -103,6 +111,9 @@ fun AudioStudioScreen(
   onConnectPeer: (String) -> Unit,
   onSwitchToHost: () -> Unit,
   onOpenCameraRequested: (onGranted: () -> Unit) -> Unit,
+  onStartCameraShare: (LifecycleOwner, PreviewView?) -> Unit,
+  onFlipSharedCamera: (LifecycleOwner, PreviewView?) -> Unit,
+  onStopCameraShare: () -> Unit,
   onStartRemoteAudioTrack: () -> File,
   onUpdateRecordingSeconds: (Long) -> Unit,
   onFinalizeVideo: (File) -> Unit,
@@ -110,13 +121,31 @@ fun AudioStudioScreen(
   onCopyText: (String, String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val context = LocalContext.current
+  val lifecycleOwner = LocalLifecycleOwner.current
+
   var showJoinDialog by remember { mutableStateOf(false) }
   var showObsDialog by remember { mutableStateOf(false) }
   var showCameraRecorder by rememberSaveable { mutableStateOf(false) }
+  val sharedPreviewView = remember { PreviewView(context) }
 
   val primary = MaterialTheme.colorScheme.primary
   val secondary = MaterialTheme.colorScheme.secondary
   val baseUrl = runtimeState.primaryUrl
+
+  LaunchedEffect(audioState.isLocalCameraSharing) {
+    if (audioState.isLocalCameraSharing) {
+      onStartCameraShare(lifecycleOwner, sharedPreviewView)
+    }
+  }
+
+  DisposableEffect(Unit) {
+    onDispose {
+      if (audioState.isLocalCameraSharing) {
+        onStopCameraShare()
+      }
+    }
+  }
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
@@ -224,7 +253,13 @@ fun AudioStudioScreen(
               }
             }
 
-            if (!audioState.statusMessage.isNullOrBlank()) {
+            if (audioState.isAntiStoringGuardActive) {
+              Text(
+                text = "Proteksi Anti-Storing & AEC aktif",
+                fontSize = 11.sp,
+                color = secondary,
+              )
+            } else if (!audioState.statusMessage.isNullOrBlank()) {
               Text(
                 text = audioState.statusMessage,
                 fontSize = 11.sp,
@@ -235,11 +270,11 @@ fun AudioStudioScreen(
         }
       }
 
-      // 4-Icon Audio Studio Console Deck
+      // 5-Icon Audio & Camera Studio Console Deck
       item {
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
           StudioIconTile(
             icon = if (audioState.isLocalMicOn) Icons.Rounded.Mic else Icons.Rounded.MicOff,
@@ -252,7 +287,7 @@ fun AudioStudioScreen(
           )
           StudioIconTile(
             icon = if (audioState.isSpeakerMonitorOn) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-            caption = if (audioState.isSpeakerMonitorOn) "Speaker ON" else "Speaker",
+            caption = if (audioState.isSpeakerMonitorOn) "Speaker" else "Monitor",
             active = audioState.isSpeakerMonitorOn,
             accentColor = primary,
             onClick = onToggleSpeaker,
@@ -260,17 +295,37 @@ fun AudioStudioScreen(
             tag = "audio_speaker_toggle",
           )
           StudioIconTile(
+            icon = if (audioState.isLocalCameraSharing) Icons.AutoMirrored.Rounded.StopScreenShare else Icons.AutoMirrored.Rounded.ScreenShare,
+            caption = if (audioState.isLocalCameraSharing) "Cam Live" else "Share Cam",
+            active = audioState.isLocalCameraSharing,
+            accentColor = secondary,
+            onClick = {
+              if (audioState.isLocalCameraSharing) {
+                onStopCameraShare()
+              } else {
+                onOpenCameraRequested {
+                  onStartCameraShare(lifecycleOwner, sharedPreviewView)
+                }
+              }
+            },
+            modifier = Modifier.weight(1f),
+            tag = "camera_share_toggle",
+          )
+          StudioIconTile(
             icon = Icons.Rounded.Videocam,
-            caption = "Kamera",
+            caption = "Rekam",
             active = showCameraRecorder,
             accentColor = MaterialTheme.colorScheme.tertiary,
-            onClick = { onOpenCameraRequested { showCameraRecorder = true } },
+            onClick = {
+              if (audioState.isLocalCameraSharing) onStopCameraShare()
+              onOpenCameraRequested { showCameraRecorder = true }
+            },
             modifier = Modifier.weight(1f),
             tag = "audio_camera_button",
           )
           StudioIconTile(
             icon = Icons.Rounded.CastConnected,
-            caption = "OBS Studio",
+            caption = "OBS/PC",
             active = showObsDialog,
             accentColor = primary,
             onClick = { showObsDialog = true },
@@ -280,7 +335,86 @@ fun AudioStudioScreen(
         }
       }
 
-      // Gain Sliders (compact)
+      // Live Camera Feed Card (either Phone sharing out OR incoming Web/PC/Peer camera)
+      if (audioState.isLocalCameraSharing || remoteCameraBitmap != null) {
+        item {
+          Surface(
+            shape = MaterialTheme.shapes.large,
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, secondary.copy(alpha = 0.55f)),
+            modifier = Modifier.fillMaxWidth(),
+          ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+              ) {
+                Text(
+                  text =
+                    if (audioState.isLocalCameraSharing) "Kamera HP Live (Web / OBS / Peer)"
+                    else "Kamera Masuk: ${audioState.activeCameraOwnerName ?: "Perangkat Jarak Jauh"}",
+                  fontSize = 12.sp,
+                  fontWeight = FontWeight.SemiBold,
+                  color = secondary,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                  modifier = Modifier.weight(1f),
+                )
+                if (audioState.isLocalCameraSharing) {
+                  Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(
+                      onClick = { onFlipSharedCamera(lifecycleOwner, sharedPreviewView) },
+                      modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                      Icon(
+                        Icons.Rounded.Cameraswitch,
+                        contentDescription = "Putar Kamera",
+                        modifier = Modifier.size(18.dp),
+                      )
+                    }
+                    IconButton(
+                      onClick = onStopCameraShare,
+                      modifier = Modifier.minimumInteractiveComponentSize(),
+                    ) {
+                      Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Hentikan Share Kamera",
+                        modifier = Modifier.size(18.dp),
+                      )
+                    }
+                  }
+                }
+              }
+
+              Box(
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .aspectRatio(16f / 9f)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Color.Black),
+                contentAlignment = Alignment.Center,
+              ) {
+                if (audioState.isLocalCameraSharing) {
+                  AndroidView(
+                    factory = { sharedPreviewView },
+                    modifier = Modifier.fillMaxSize(),
+                  )
+                } else if (remoteCameraBitmap != null) {
+                  Image(
+                    bitmap = remoteCameraBitmap.asImageBitmap(),
+                    contentDescription = "Live Kamera Jarak Jauh",
+                    contentScale = ContentScale.Fit,
+                    modifier = Modifier.fillMaxSize(),
+                  )
+                }
+              }
+            }
+          }
+        }
+      }
+
+      // Anti-storing Safe Gain Sliders (compact)
       item {
         Surface(
           shape = MaterialTheme.shapes.medium,
@@ -294,7 +428,7 @@ fun AudioStudioScreen(
               Slider(
                 value = audioState.micGain,
                 onValueChange = onMicGainChange,
-                valueRange = 0.5f..3.0f,
+                valueRange = 0.3f..1.8f,
                 modifier = Modifier.weight(1f),
               )
               Text(
@@ -309,7 +443,7 @@ fun AudioStudioScreen(
               Slider(
                 value = audioState.speakerGain,
                 onValueChange = onSpeakerGainChange,
-                valueRange = 0.5f..3.0f,
+                valueRange = 0.2f..1.6f,
                 modifier = Modifier.weight(1f),
               )
               Text(
@@ -469,77 +603,82 @@ private fun ObsStudioDialog(
   onDismiss: () -> Unit,
   onCopy: (String, String) -> Unit,
 ) {
-  val browserUrl = baseUrl?.let { "$it/obs-audio" } ?: "Aktifkan Server di tab Studio dulu"
-  val wavUrl = baseUrl?.let { "$it/api/audio/stream.wav" } ?: "Aktifkan Server di tab Studio dulu"
+  val obsAudioUrl = baseUrl?.let { "$it/obs-audio" } ?: "Aktifkan Server di Studio dulu"
+  val obsWavUrl = baseUrl?.let { "$it/api/audio/stream.wav" } ?: "Aktifkan Server di Studio dulu"
+  val obsCamBrowserUrl = baseUrl?.let { "$it/obs-camera" } ?: "Aktifkan Server di Studio dulu"
+  val obsCamMjpegUrl = baseUrl?.let { "$it/api/camera/stream.mjpeg" } ?: "Aktifkan Server di Studio dulu"
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Integrasi OBS Studio") },
+    title = { Text("OBS Studio & Desktop Source") },
     text = {
-      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text("1. OBS Browser Source (Disarankan)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-          Text(
-            "Tambahkan Browser Source di OBS → centang \"Control audio via OBS\".",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(10.dp),
-            onClick = { if (baseUrl != null) onCopy("OBS Browser Source", browserUrl) },
-            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text(
-                text = browserUrl,
-                fontFamily = JetBrainsMonoFamily,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.weight(1f),
-              )
-              Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin", modifier = Modifier.size(16.dp))
-            }
-          }
-        }
-
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-          Text("2. OBS Media Source (WAV Live)", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-          Text(
-            "Tambahkan Media Source di OBS → matikan \"Local File\" → tempel URL ini.",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-          Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            shape = RoundedCornerShape(10.dp),
-            onClick = { if (baseUrl != null) onCopy("OBS WAV Stream", wavUrl) },
-            modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
-          ) {
-            Row(
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-              verticalAlignment = Alignment.CenterVertically,
-              horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-              Text(
-                text = wavUrl,
-                fontFamily = JetBrainsMonoFamily,
-                fontSize = 11.sp,
-                color = MaterialTheme.colorScheme.secondary,
-                modifier = Modifier.weight(1f),
-              )
-              Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin", modifier = Modifier.size(16.dp))
-            }
-          }
-        }
+      Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ObsCopyRow(
+          title = "Audio — OBS Browser Source",
+          url = obsAudioUrl,
+          enabled = baseUrl != null,
+          accent = MaterialTheme.colorScheme.primary,
+          onCopy = { onCopy("OBS Audio Browser", obsAudioUrl) },
+        )
+        ObsCopyRow(
+          title = "Audio — OBS Media (WAV)",
+          url = obsWavUrl,
+          enabled = baseUrl != null,
+          accent = MaterialTheme.colorScheme.secondary,
+          onCopy = { onCopy("OBS WAV Stream", obsWavUrl) },
+        )
+        ObsCopyRow(
+          title = "Kamera — OBS Browser Source",
+          url = obsCamBrowserUrl,
+          enabled = baseUrl != null,
+          accent = MaterialTheme.colorScheme.primary,
+          onCopy = { onCopy("OBS Kamera Browser", obsCamBrowserUrl) },
+        )
+        ObsCopyRow(
+          title = "Kamera — OBS Media / VLC (MJPEG)",
+          url = obsCamMjpegUrl,
+          enabled = baseUrl != null,
+          accent = MaterialTheme.colorScheme.secondary,
+          onCopy = { onCopy("OBS Kamera MJPEG", obsCamMjpegUrl) },
+        )
       }
     },
     confirmButton = { TextButton(onClick = onDismiss) { Text("Tutup") } },
   )
+}
+
+@Composable
+private fun ObsCopyRow(
+  title: String,
+  url: String,
+  enabled: Boolean,
+  accent: Color,
+  onCopy: () -> Unit,
+) {
+  Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Text(title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+    Surface(
+      color = MaterialTheme.colorScheme.surfaceVariant,
+      shape = RoundedCornerShape(10.dp),
+      onClick = { if (enabled) onCopy() },
+      modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
+    ) {
+      Row(
+        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+      ) {
+        Text(
+          text = url,
+          fontFamily = JetBrainsMonoFamily,
+          fontSize = 11.sp,
+          color = accent,
+          modifier = Modifier.weight(1f),
+        )
+        Icon(Icons.Rounded.ContentCopy, contentDescription = "Salin", modifier = Modifier.size(16.dp))
+      }
+    }
+  }
 }
 
 @Composable
@@ -703,7 +842,6 @@ private fun StudioCameraRecorderDialog(
               currentTempVideo = tempVideo
               cancelRequested = false
               val outputOpts = FileOutputOptions.Builder(tempVideo).build()
-              // Intentionally NO .withAudioEnabled() so audio comes 100% from the active P2P remote mic!
               activeRecording =
                 vc.output.prepareRecording(context, outputOpts).start(
                   ContextCompat.getMainExecutor(context)
@@ -758,7 +896,7 @@ private fun StudioCameraRecorderDialog(
 
 private fun bindCameraUseCases(
   context: Context,
-  lifecycleOwner: androidx.lifecycle.LifecycleOwner,
+  lifecycleOwner: LifecycleOwner,
   previewView: PreviewView,
   useFront: Boolean,
   onVideoCaptureReady: (VideoCapture<Recorder>) -> Unit,

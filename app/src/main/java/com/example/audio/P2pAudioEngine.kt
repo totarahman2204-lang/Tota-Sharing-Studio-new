@@ -1,19 +1,23 @@
 package com.example.audio
 
 import android.annotation.SuppressLint
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.AudioManager
 import android.media.AudioRecord
 import android.media.AudioTrack
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
 import android.os.Build
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.abs
 import kotlin.math.sqrt
 
-class P2pAudioEngine {
+class P2pAudioEngine(private val appContext: Context? = null) {
 
   private val micRunning = AtomicBoolean(false)
   private val speakerRunning = AtomicBoolean(false)
@@ -21,17 +25,24 @@ class P2pAudioEngine {
   private var audioRecord: AudioRecord? = null
   private var aec: AcousticEchoCanceler? = null
   private var ns: NoiseSuppressor? = null
+  private var agc: AutomaticGainControl? = null
   private var micThread: Thread? = null
 
   private var audioTrack: AudioTrack? = null
   private var speakerThread: Thread? = null
-  private val speakerQueue = ArrayBlockingQueue<ByteArray>(24)
+  // Tight 6-frame (~60ms max) playout queue to prevent latency buildup
+  private val speakerQueue = ArrayBlockingQueue<ByteArray>(6)
 
-  @Volatile var micGain: Float = 1.2f
-  @Volatile var speakerGain: Float = 1.0f
+  @Volatile var micGain: Float = 1.0f
+  @Volatile var speakerGain: Float = 0.9f
   @Volatile private var recordingSink: ((ByteArray) -> Unit)? = null
   @Volatile private var onMicLevel: ((Float) -> Unit)? = null
   @Volatile private var onIncomingLevel: ((Float) -> Unit)? = null
+
+  // High-pass & noise gate filter state (reset when mic restarts)
+  private var hpfPrevIn = 0f
+  private var hpfPrevOut = 0f
+  private var gateEnvelope = 1f
 
   fun setLevelCallbacks(onMic: (Float) -> Unit, onIncoming: (Float) -> Unit) {
     onMicLevel = onMic
@@ -52,7 +63,7 @@ class P2pAudioEngine {
         AudioFormat.ENCODING_PCM_16BIT,
       )
     if (minBuf <= 0) return false
-    val bufferBytes = maxOf(minBuf, FRAME_BYTES * 4)
+    val bufferBytes = maxOf(minBuf, FRAME_BYTES * 2)
 
     val source = MediaRecorder.AudioSource.VOICE_COMMUNICATION
     val record =
@@ -86,11 +97,18 @@ class P2pAudioEngine {
       if (NoiseSuppressor.isAvailable()) {
         ns = NoiseSuppressor.create(record.audioSessionId)?.apply { enabled = true }
       }
+      if (AutomaticGainControl.isAvailable()) {
+        agc = AutomaticGainControl.create(record.audioSessionId)?.apply { enabled = true }
+      }
     } catch (_: Exception) {
     }
 
+    hpfPrevIn = 0f
+    hpfPrevOut = 0f
+    gateEnvelope = 1f
     audioRecord = record
     micRunning.set(true)
+    updateAudioManagerMode()
     record.startRecording()
 
     micThread =
@@ -105,7 +123,8 @@ class P2pAudioEngine {
                 offset += read
               }
               if (offset == frame.size && micRunning.get()) {
-                val processed = applyGainAndMeasure(frame, micGain) { rms -> onMicLevel?.invoke(rms) }
+                val (processed, rms) = processCleanMicFrame(frame, micGain)
+                onMicLevel?.invoke(rms)
                 onPcmFrame(processed)
               }
             }
@@ -134,12 +153,18 @@ class P2pAudioEngine {
     } catch (_: Exception) {
     }
     try {
+      agc?.release()
+    } catch (_: Exception) {
+    }
+    try {
       audioRecord?.release()
     } catch (_: Exception) {
     }
     aec = null
     ns = null
+    agc = null
     audioRecord = null
+    updateAudioManagerMode()
     onMicLevel?.invoke(0f)
   }
 
@@ -151,13 +176,17 @@ class P2pAudioEngine {
         AudioFormat.CHANNEL_OUT_MONO,
         AudioFormat.ENCODING_PCM_16BIT,
       )
-    val bufferBytes = maxOf(minBuf, FRAME_BYTES * 4)
+    val bufferBytes = maxOf(minBuf, FRAME_BYTES * 2)
+
+    val usage =
+      if (micRunning.get()) AudioAttributes.USAGE_VOICE_COMMUNICATION
+      else AudioAttributes.USAGE_MEDIA
 
     val builder =
       AudioTrack.Builder()
         .setAudioAttributes(
           AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_MEDIA)
+            .setUsage(usage)
             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
             .build()
         )
@@ -184,6 +213,7 @@ class P2pAudioEngine {
     audioTrack = track
     speakerQueue.clear()
     speakerRunning.set(true)
+    updateAudioManagerMode()
     track.play()
 
     speakerThread =
@@ -193,13 +223,12 @@ class P2pAudioEngine {
               try {
                 val frame = speakerQueue.take()
                 if (!speakerRunning.get()) break
-                val boosted =
-                  if (speakerGain != 1.0f) {
-                    applyGainOnly(frame, speakerGain)
-                  } else {
-                    frame
-                  }
-                track.write(boosted, 0, boosted.size)
+                // Anti-storing feedback guard: when mic & speaker both active locally, duck speaker headroom
+                val effectiveGain =
+                  if (micRunning.get()) (speakerGain * ANTI_STORING_SPEAKER_DUCK).coerceAtMost(0.75f)
+                  else speakerGain
+                val cleanOut = applySoftLimiterGain(frame, effectiveGain)
+                track.write(cleanOut, 0, cleanOut.size)
               } catch (_: InterruptedException) {
                 break
               } catch (_: Exception) {
@@ -227,6 +256,7 @@ class P2pAudioEngine {
     } catch (_: Exception) {
     }
     audioTrack = null
+    updateAudioManagerMode()
     onIncomingLevel?.invoke(0f)
   }
 
@@ -235,52 +265,106 @@ class P2pAudioEngine {
     if (!fromLocalMic) {
       onIncomingLevel?.invoke(measureRms(pcmFrame))
       if (speakerRunning.get()) {
-        if (!speakerQueue.offer(pcmFrame)) {
+        // Never allow > 2 frames (~20ms) backlog to accumulate in jitter queue
+        while (speakerQueue.size >= 2) {
           speakerQueue.poll()
-          speakerQueue.offer(pcmFrame)
         }
+        speakerQueue.offer(pcmFrame)
       }
     }
   }
 
-  private fun applyGainAndMeasure(
+  private fun updateAudioManagerMode() {
+    val ctx = appContext ?: return
+    try {
+      val am = ctx.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
+      val desired =
+        if (micRunning.get()) AudioManager.MODE_IN_COMMUNICATION else AudioManager.MODE_NORMAL
+      if (am.mode != desired) {
+        am.mode = desired
+      }
+    } catch (_: Exception) {
+    }
+  }
+
+  /**
+   * Real-time zero-noise / anti-storing PCM DSP:
+   * 1) 1st-order ~95Hz High-Pass Filter removes rumble, hum, and wind thump
+   * 2) Smooth adaptive noise gate suppresses hiss below -46 dBFS without choppy cuts
+   * 3) Soft-knee anti-clipping limiter prevents harsh digital clipping & feedback howling (storing)
+   */
+  fun processCleanMicFrame(
     pcm: ByteArray,
     gain: Float,
-    rmsCallback: (Float) -> Unit,
-  ): ByteArray {
-    val out = pcm.copyOf()
-    var sumSq = 0.0
-    val sampleCount = out.size / 2
+  ): Pair<ByteArray, Float> {
+    val out = ByteArray(pcm.size)
+    val sampleCount = pcm.size / 2
+    if (sampleCount == 0) return out to 0f
+
+    val floats = FloatArray(sampleCount)
+    var sumSqRaw = 0.0
+    var idx = 0
+    for (s in 0 until sampleCount) {
+      val lo = pcm[idx].toInt() and 0xFF
+      val hi = pcm[idx + 1].toInt()
+      val raw = ((hi shl 8) or lo).toShort().toFloat() / 32768f
+
+      // 1) High-pass filter (~95Hz @ 48kHz)
+      val hp = HPF_ALPHA * (hpfPrevOut + raw - hpfPrevIn)
+      hpfPrevIn = raw
+      hpfPrevOut = hp
+
+      floats[s] = hp
+      sumSqRaw += hp * hp
+      idx += 2
+    }
+
+    // 2) Smooth noise gate with fast attack / gentle release
+    val frameRms = sqrt(sumSqRaw / sampleCount).toFloat()
+    val targetGate = if (frameRms < NOISE_GATE_THRESHOLD) NOISE_GATE_FLOOR else 1.0f
+    val coef = if (targetGate > gateEnvelope) 0.55f else 0.14f
+    gateEnvelope += (targetGate - gateEnvelope) * coef
+
+    var sumSqOut = 0.0
+    idx = 0
+    for (s in 0 until sampleCount) {
+      val gated = floats[s] * gateEnvelope * gain
+      // 3) Soft-knee limiter above 0.78f -> smooth ceiling at ~0.95f
+      val limited = softLimitSample(gated)
+      sumSqOut += limited * limited
+      val pcmInt = (limited * 32767f).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+      out[idx] = (pcmInt and 0xFF).toByte()
+      out[idx + 1] = ((pcmInt ushr 8) and 0xFF).toByte()
+      idx += 2
+    }
+
+    val outRms = (sqrt(sumSqOut / sampleCount) * 2.2).toFloat().coerceIn(0f, 1f)
+    return out to outRms
+  }
+
+  private fun applySoftLimiterGain(pcm: ByteArray, gain: Float): ByteArray {
+    val out = ByteArray(pcm.size)
     var i = 0
     while (i + 1 < out.size) {
-      val lo = out[i].toInt() and 0xFF
-      val hi = out[i + 1].toInt()
-      val rawSample = ((hi shl 8) or lo).toShort().toInt()
-      val scaled = (rawSample * gain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+      val lo = pcm[i].toInt() and 0xFF
+      val hi = pcm[i + 1].toInt()
+      val sample = ((hi shl 8) or lo).toShort().toFloat() / 32768f
+      val limited = softLimitSample(sample * gain)
+      val scaled = (limited * 32767f).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
       out[i] = (scaled and 0xFF).toByte()
       out[i + 1] = ((scaled ushr 8) and 0xFF).toByte()
-      val norm = scaled / 32768.0
-      sumSq += norm * norm
       i += 2
     }
-    val rms = if (sampleCount > 0) sqrt(sumSq / sampleCount).toFloat().coerceIn(0f, 1f) else 0f
-    rmsCallback(rms)
     return out
   }
 
-  private fun applyGainOnly(pcm: ByteArray, gain: Float): ByteArray {
-    val out = pcm.copyOf()
-    var i = 0
-    while (i + 1 < out.size) {
-      val lo = out[i].toInt() and 0xFF
-      val hi = out[i + 1].toInt()
-      val rawSample = ((hi shl 8) or lo).toShort().toInt()
-      val scaled = (rawSample * gain).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-      out[i] = (scaled and 0xFF).toByte()
-      out[i + 1] = ((scaled ushr 8) and 0xFF).toByte()
-      i += 2
-    }
-    return out
+  private fun softLimitSample(x: Float): Float {
+    val ax = abs(x)
+    if (ax <= SOFT_LIMIT_KNEE) return x
+    val excess = ax - SOFT_LIMIT_KNEE
+    val headroom = SOFT_LIMIT_CEILING - SOFT_LIMIT_KNEE
+    val compressed = SOFT_LIMIT_KNEE + headroom * (excess / (headroom + excess))
+    return if (x < 0f) -compressed else compressed
   }
 
   private fun measureRms(pcm: ByteArray): Float {
@@ -307,7 +391,14 @@ class P2pAudioEngine {
     const val SAMPLE_RATE = 48_000
     const val CHANNELS = 1
     const val BITS_PER_SAMPLE = 16
-    const val FRAME_DURATION_MS = 20
-    const val FRAME_BYTES = (SAMPLE_RATE * CHANNELS * (BITS_PER_SAMPLE / 8) * FRAME_DURATION_MS) / 1000 // 1920 bytes
+    const val FRAME_DURATION_MS = 10
+    const val FRAME_BYTES = (SAMPLE_RATE * CHANNELS * (BITS_PER_SAMPLE / 8) * FRAME_DURATION_MS) / 1000 // 960 bytes
+
+    private const val HPF_ALPHA = 0.9876f
+    private const val NOISE_GATE_THRESHOLD = 0.0052f
+    private const val NOISE_GATE_FLOOR = 0.03f
+    private const val SOFT_LIMIT_KNEE = 0.78f
+    private const val SOFT_LIMIT_CEILING = 0.95f
+    private const val ANTI_STORING_SPEAKER_DUCK = 0.62f
   }
 }

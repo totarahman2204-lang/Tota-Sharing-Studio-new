@@ -54,6 +54,11 @@ class MainActivity : ComponentActivity() {
           uri?.let { studioViewModel.mountFolder(it) }
         }
 
+      val saveFolderLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+          uri?.let { studioViewModel.setCustomSaveFolder(it) }
+        }
+
       val pickMediaLauncher =
         rememberLauncherForActivityResult(
           ActivityResultContracts.PickMultipleVisualMedia()
@@ -174,6 +179,7 @@ class MainActivity : ComponentActivity() {
           onEnableHotspotRequested = onEnableHotspotRequested,
           onOpenHotspotSettingsRequested = onOpenHotspotSettingsRequested,
           onMountFolderClick = { mountFolderLauncher.launch(null) },
+          onPickSaveFolderClick = { saveFolderLauncher.launch(null) },
           onPickMediaClick = {
             pickMediaLauncher.launch(
               PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)

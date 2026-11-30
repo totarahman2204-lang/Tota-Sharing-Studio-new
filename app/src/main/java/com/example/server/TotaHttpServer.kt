@@ -36,6 +36,9 @@ import com.example.audio.AudioStudioCoordinator
 import com.example.audio.P2pAudioEngine
 import com.example.audio.WavStreamClient
 import com.example.audio.WsPeerTransport
+import com.example.camera.MjpegStreamClient
+import com.example.camera.WsCameraPeerTransport
+import com.example.notifications.StudioNotificationHelper
 import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
@@ -54,6 +57,7 @@ class TotaHttpServer(
 
   @Volatile private var cachedWebHtml: ByteArray? = null
   @Volatile private var cachedObsHtml: ByteArray? = null
+  @Volatile private var cachedObsCamHtml: ByteArray? = null
 
   val actualPort: Int
     get() = serverSocket?.localPort ?: repository.currentConfig.value.port
@@ -124,9 +128,23 @@ class TotaHttpServer(
       val rawOut = BufferedOutputStream(sock.getOutputStream(), IO_BUFFER_SIZE)
       try {
         val req = readHttpRequestHead(rawIn) ?: return
-        if (req.path == "/ws/audio" && req.headers["upgrade"]?.equals("websocket", ignoreCase = true) == true) {
+        val isUpgrade = req.headers["upgrade"]?.equals("websocket", ignoreCase = true) == true
+        if (req.path == "/ws/audio" && isUpgrade) {
           sock.soTimeout = 0
+          try {
+            sock.trafficClass = 0x10
+          } catch (_: Exception) {
+          }
           handleWebSocketAudio(req, rawIn, sock.getOutputStream())
+          return
+        }
+        if (req.path == "/ws/camera" && isUpgrade) {
+          sock.soTimeout = 0
+          try {
+            sock.trafficClass = 0x10
+          } catch (_: Exception) {
+          }
+          handleWebSocketCamera(req, rawIn, sock.getOutputStream())
           return
         }
         routeRequest(req, rawIn, rawOut, sock)
@@ -173,9 +191,26 @@ class TotaHttpServer(
       return
     }
 
+    if (req.path == "/obs-camera") {
+      val html = loadObsCameraBytes()
+      sendBytesResponse(out, 200, "OK", "text/html; charset=utf-8", html)
+      return
+    }
+
     if (req.path == "/api/audio/stream.wav" && req.method == "GET") {
       socket?.soTimeout = 0
       handleWavAudioStream(out)
+      return
+    }
+
+    if (req.path == "/api/camera/stream.mjpeg" && req.method == "GET") {
+      socket?.soTimeout = 0
+      handleMjpegStream(out)
+      return
+    }
+
+    if (req.path == "/api/camera/snapshot.jpg" && req.method == "GET") {
+      handleCameraSnapshot(out)
       return
     }
 
@@ -626,6 +661,13 @@ class TotaHttpServer(
         direction = TransferDirection.WINDOWS_TO_ANDROID,
         localUriString = sink.localUriString,
       )
+      StudioNotificationHelper.notifyFileReceived(
+        context = context,
+        fileName = fileName,
+        sizeBytes = received,
+        mimeType = mimeType,
+        localUriString = sink.localUriString,
+      )
       sendJsonResponse(
         out,
         200,
@@ -679,7 +721,7 @@ class TotaHttpServer(
     val body = JSONObject(String(readFixedBodyBytes(bodyIn, req.contentLength, 65536), StandardCharsets.UTF_8))
     val text = body.optString("text", "")
     val sender = body.optString("sender", "Windows Browser")
-    repository.addClip(text, sender)
+    repository.addClip(text, sender, fromRemote = true)
     sendJsonResponse(out, 200, JSONObject().apply { put("ok", true) })
   }
 
@@ -718,13 +760,197 @@ class TotaHttpServer(
     val silence = ByteArray(P2pAudioEngine.FRAME_BYTES)
     try {
       while (running.get() && client.active) {
-        val frame = client.queue.poll(120, TimeUnit.MILLISECONDS) ?: silence
+        val frame = client.queue.poll(30, TimeUnit.MILLISECONDS) ?: silence
         out.write(frame)
         out.flush()
       }
     } catch (_: Exception) {
     } finally {
       broker.unregisterWavClient(client)
+    }
+  }
+
+  private fun handleCameraSnapshot(out: BufferedOutputStream) {
+    val coord = audioCoordinator ?: AudioStudioCoordinator.get(context)
+    val jpeg = coord.cameraBroker.latestJpeg()
+    if (jpeg == null || jpeg.isEmpty()) {
+      sendResponseHeaders(out, 204, "No Content", emptyMap())
+      out.flush()
+      return
+    }
+    sendBytesResponse(out, 200, "OK", "image/jpeg", jpeg)
+  }
+
+  private fun handleMjpegStream(out: BufferedOutputStream) {
+    val coord = audioCoordinator ?: AudioStudioCoordinator.get(context)
+    val broker = coord.cameraBroker
+    sendResponseHeaders(
+      out,
+      200,
+      "OK",
+      mapOf(
+        "Content-Type" to "multipart/x-mixed-replace; boundary=totaframe",
+        "Cache-Control" to "no-store, no-cache, must-revalidate",
+        "Pragma" to "no-cache",
+      ),
+    )
+    out.flush()
+
+    val client = MjpegStreamClient()
+    broker.registerMjpegClient(client)
+    try {
+      while (running.get() && client.active) {
+        val jpeg = client.queue.poll(2, TimeUnit.SECONDS)
+        if (jpeg != null && jpeg.isNotEmpty()) {
+          val partHead =
+            "--totaframe\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.size}\r\n\r\n"
+              .toByteArray(StandardCharsets.US_ASCII)
+          out.write(partHead)
+          out.write(jpeg)
+          out.write("\r\n".toByteArray(StandardCharsets.US_ASCII))
+          out.flush()
+        }
+      }
+    } catch (_: Exception) {
+    } finally {
+      broker.unregisterMjpegClient(client)
+    }
+  }
+
+  private fun handleWebSocketCamera(
+    req: HttpRequestHead,
+    input: InputStream,
+    rawOut: OutputStream,
+  ) {
+    val wsKey = req.headers["sec-websocket-key"] ?: return
+    val acceptHash =
+      MessageDigest.getInstance("SHA-1")
+        .digest((wsKey + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").toByteArray(StandardCharsets.US_ASCII))
+    val acceptKey = Base64.encodeToString(acceptHash, Base64.NO_WRAP)
+
+    val upgradeResp =
+      "HTTP/1.1 101 Switching Protocols\r\n" +
+        "Upgrade: websocket\r\n" +
+        "Connection: Upgrade\r\n" +
+        "Sec-WebSocket-Accept: $acceptKey\r\n\r\n"
+    rawOut.write(upgradeResp.toByteArray(StandardCharsets.US_ASCII))
+    rawOut.flush()
+
+    val coord = audioCoordinator ?: AudioStudioCoordinator.get(context)
+    val broker = coord.cameraBroker
+    val peerId = "cam_" + UUID.randomUUID().toString().take(8)
+    val deviceName =
+      req.queryParams["name"]?.takeIf { it.isNotBlank() } ?: "Kamera ($peerId)"
+    val writeLock = Any()
+
+    fun writeWsFrame(opcode: Int, payload: ByteArray) {
+      val header = ByteArrayOutputStream(10)
+      header.write(0x80 or (opcode and 0x0F))
+      val len = payload.size
+      when {
+        len <= 125 -> header.write(len)
+        len <= 65535 -> {
+          header.write(126)
+          header.write((len ushr 8) and 0xFF)
+          header.write(len and 0xFF)
+        }
+        else -> {
+          header.write(127)
+          for (i in 7 downTo 0) {
+            header.write(((len.toLong() ushr (i * 8)) and 0xFFL).toInt())
+          }
+        }
+      }
+      synchronized(writeLock) {
+        rawOut.write(header.toByteArray())
+        rawOut.write(payload)
+        rawOut.flush()
+      }
+    }
+
+    val transport =
+      object : WsCameraPeerTransport {
+        override val id: String = peerId
+        override val deviceName: String = deviceName
+
+        override fun sendText(json: String) {
+          try {
+            writeWsFrame(0x1, json.toByteArray(StandardCharsets.UTF_8))
+          } catch (_: Exception) {
+          }
+        }
+
+        override fun sendBinary(jpegBytes: ByteArray) {
+          try {
+            writeWsFrame(0x2, jpegBytes)
+          } catch (_: Exception) {
+          }
+        }
+
+        override fun close() {
+          try {
+            writeWsFrame(0x8, ByteArray(0))
+          } catch (_: Exception) {
+          }
+        }
+      }
+
+    broker.registerWsPeer(transport)
+
+    try {
+      while (running.get()) {
+        val b0 = input.read()
+        if (b0 == -1) break
+        val b1 = input.read()
+        if (b1 == -1) break
+
+        val opcode = b0 and 0x0F
+        val masked = (b1 and 0x80) != 0
+        var len = (b1 and 0x7F).toLong()
+        if (len == 126L) {
+          val hi = input.read()
+          val lo = input.read()
+          if (hi == -1 || lo == -1) break
+          len = ((hi shl 8) or lo).toLong()
+        } else if (len == 127L) {
+          var l = 0L
+          for (i in 0 until 8) {
+            val v = input.read()
+            if (v == -1) throw EOFException()
+            l = (l shl 8) or (v.toLong() and 0xFFL)
+          }
+          len = l
+        }
+
+        val maskKey = if (masked) ByteArray(4).also { readExactBytes(input, it) } else null
+        if (len > 4 * 1024 * 1024L) break
+        val payload = ByteArray(len.toInt())
+        readExactBytes(input, payload)
+        if (maskKey != null) {
+          for (i in payload.indices) {
+            payload[i] = (payload[i].toInt() xor maskKey[i % 4].toInt()).toByte()
+          }
+        }
+
+        when (opcode) {
+          0x8 -> break
+          0x9 -> writeWsFrame(0xA, payload)
+          0x2 -> broker.publishJpegFrame(peerId, payload)
+          0x1 -> {
+            try {
+              val msg = JSONObject(String(payload, StandardCharsets.UTF_8))
+              when (msg.optString("type")) {
+                "claim_camera" -> broker.claimCamera(peerId, deviceName)
+                "release_camera" -> broker.releaseCamera(peerId)
+              }
+            } catch (_: Exception) {
+            }
+          }
+        }
+      }
+    } catch (_: Exception) {
+    } finally {
+      broker.unregisterWsPeer(peerId)
     }
   }
 
@@ -915,6 +1141,13 @@ class TotaHttpServer(
     cachedObsHtml?.let { return it }
     val bytes = context.assets.open("web/obs_audio.html").use { it.readBytes() }
     cachedObsHtml = bytes
+    return bytes
+  }
+
+  private fun loadObsCameraBytes(): ByteArray {
+    cachedObsCamHtml?.let { return it }
+    val bytes = context.assets.open("web/obs_camera.html").use { it.readBytes() }
+    cachedObsCamHtml = bytes
     return bytes
   }
 

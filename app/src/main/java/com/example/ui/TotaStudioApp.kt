@@ -88,6 +88,7 @@ fun TotaStudioApp(
   onEnableHotspotRequested: () -> Unit,
   onOpenHotspotSettingsRequested: () -> Unit,
   onMountFolderClick: () -> Unit,
+  onPickSaveFolderClick: () -> Unit,
   onPickMediaClick: () -> Unit,
   onPickDocumentsClick: () -> Unit,
   onToggleMicRequested: () -> Unit,
@@ -103,6 +104,7 @@ fun TotaStudioApp(
   val transfers by viewModel.transfers.collectAsStateWithLifecycle()
   val clips by viewModel.clips.collectAsStateWithLifecycle()
   val audioState by viewModel.audioState.collectAsStateWithLifecycle()
+  val remoteCameraBitmap by viewModel.remoteCameraBitmap.collectAsStateWithLifecycle()
 
   var currentTab by rememberSaveable { mutableStateOf(StudioTab.STUDIO) }
   val snackbarHostState = remember { SnackbarHostState() }
@@ -170,11 +172,13 @@ fun TotaStudioApp(
               transfers = transfers,
               clips = clips,
               audioState = audioState,
+              remoteCameraBitmap = remoteCameraBitmap,
               onToggleServerRequested = onToggleServerRequested,
               onEnableWifiRequested = onEnableWifiRequested,
               onEnableHotspotRequested = onEnableHotspotRequested,
               onOpenHotspotSettingsRequested = onOpenHotspotSettingsRequested,
               onMountFolderClick = onMountFolderClick,
+              onPickSaveFolderClick = onPickSaveFolderClick,
               onPickMediaClick = onPickMediaClick,
               onPickDocumentsClick = onPickDocumentsClick,
               onToggleMicRequested = onToggleMicRequested,
@@ -231,11 +235,13 @@ fun TotaStudioApp(
             transfers = transfers,
             clips = clips,
             audioState = audioState,
+            remoteCameraBitmap = remoteCameraBitmap,
             onToggleServerRequested = onToggleServerRequested,
             onEnableWifiRequested = onEnableWifiRequested,
             onEnableHotspotRequested = onEnableHotspotRequested,
             onOpenHotspotSettingsRequested = onOpenHotspotSettingsRequested,
             onMountFolderClick = onMountFolderClick,
+            onPickSaveFolderClick = onPickSaveFolderClick,
             onPickMediaClick = onPickMediaClick,
             onPickDocumentsClick = onPickDocumentsClick,
             onToggleMicRequested = onToggleMicRequested,
@@ -318,11 +324,13 @@ private fun StudioTabContent(
   transfers: List<com.example.model.TransferRecord>,
   clips: List<com.example.model.ClipMessage>,
   audioState: com.example.model.AudioStudioState,
+  remoteCameraBitmap: android.graphics.Bitmap?,
   onToggleServerRequested: () -> Unit,
   onEnableWifiRequested: () -> Unit,
   onEnableHotspotRequested: () -> Unit,
   onOpenHotspotSettingsRequested: () -> Unit,
   onMountFolderClick: () -> Unit,
+  onPickSaveFolderClick: () -> Unit,
   onPickMediaClick: () -> Unit,
   onPickDocumentsClick: () -> Unit,
   onToggleMicRequested: () -> Unit,
@@ -361,6 +369,7 @@ private fun StudioTabContent(
           quickFiles = quickFiles,
           uploadDestinationId = config.uploadDestinationFolderId,
           onMountFolderClick = onMountFolderClick,
+          onPickSaveFolderClick = onPickSaveFolderClick,
           onUnmountFolder = viewModel::unmountFolder,
           onPickMediaClick = onPickMediaClick,
           onPickDocumentsClick = onPickDocumentsClick,
@@ -372,6 +381,7 @@ private fun StudioTabContent(
         AudioStudioScreen(
           audioState = audioState,
           runtimeState = runtimeState,
+          remoteCameraBitmap = remoteCameraBitmap,
           onToggleMicRequested = onToggleMicRequested,
           onToggleSpeaker = viewModel::toggleSpeakerMonitor,
           onMicGainChange = viewModel::setMicGain,
@@ -379,6 +389,9 @@ private fun StudioTabContent(
           onConnectPeer = viewModel::connectToAudioHub,
           onSwitchToHost = viewModel::switchAudioToHostMode,
           onOpenCameraRequested = onOpenCameraRequested,
+          onStartCameraShare = viewModel::startOrBindCameraShare,
+          onFlipSharedCamera = viewModel::flipSharedCamera,
+          onStopCameraShare = viewModel::stopCameraShare,
           onStartRemoteAudioTrack = viewModel::startRemoteAudioTrackForVideo,
           onUpdateRecordingSeconds = viewModel::updateRecordingSeconds,
           onFinalizeVideo = viewModel::finalizeRemoteAudioVideo,
