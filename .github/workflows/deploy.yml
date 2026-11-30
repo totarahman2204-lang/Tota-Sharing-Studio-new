@@ -9,9 +9,11 @@ on:
 
 env:
   # =====================================================================
-  # [UBAH DI SINI] NAMA FILE APK HASIL DOWNLOAD (TANPA EKSTENSI .apk)
+  # [UBAH DI SINI] NAMA APLIKASI, ID PAKET, DAN NAMA FILE APK
   # =====================================================================
-  APK_OUTPUT_NAME: "Aplikasi-Saya-v1.0"
+  APP_NAME: "Tota Sharing Studio"
+  PACKAGE_ID: "com.totasharing.studio"
+  APK_OUTPUT_NAME: "Tota-Sharing-Studio"
   # =====================================================================
 
   ANDROID_HOME: /usr/local/lib/android/sdk
@@ -53,7 +55,7 @@ jobs:
             yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
           fi
 
-      - name: Locate Android Project & Prepare local.properties
+      - name: Locate Android Project & Apply App Name / Package ID
         run: |
           SETTINGS_FILE=$(find . -maxdepth 4 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
           if [ -n "$SETTINGS_FILE" ]; then
@@ -69,7 +71,17 @@ jobs:
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
           echo "sdk.dir=$ANDROID_HOME" > "$PROJECT_DIR/local.properties"
-          echo "Menggunakan folder proyek: $PROJECT_DIR"
+
+          find "$PROJECT_DIR" -maxdepth 3 \( -name "build.gradle" -o -name "build.gradle.kts" \) | while read -r file; do
+            sed -i -E "s/(applicationId[[:space:]]*=*[[:space:]]*[\"'])[^\"']+([\"'])/\1${PACKAGE_ID}\2/g" "$file"
+            sed -i -E "s/(namespace[[:space:]]*=*[[:space:]]*[\"'])[^\"']+([\"'])/\1${PACKAGE_ID}\2/g" "$file"
+          done
+
+          find "$PROJECT_DIR" -path "*/res/values*/strings.xml" | while read -r xml; do
+            sed -i -E "s|(<string name=\"app_name\">)[^<]*(</string>)|\1${APP_NAME}\2|g" "$xml"
+          done
+
+          echo "Folder proyek: $PROJECT_DIR | APP_NAME: $APP_NAME | PACKAGE_ID: $PACKAGE_ID"
 
       - name: Build Debug APK
         working-directory: ${{ env.PROJECT_DIR }}
@@ -78,7 +90,17 @@ jobs:
             gradle wrapper --gradle-version 8.7
           fi
           chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
+
+          set +e
+          ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee "${{ runner.temp }}/gradle_build.log"
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            echo "=== RINGKASAN PENYEBAB ERROR GRADLE ==="
+            grep -E "FAILURE:|> Failed to|> Could not|Caused by:|Exception:" "${{ runner.temp }}/gradle_build.log" | head -n 25
+            exit "$EXIT_CODE"
+          fi
 
       - name: Collect APK Artifact
         run: |
