@@ -1,0 +1,8 @@
+{
+  "name": "Tota Sharing Studio",
+  "description": "Transfer file dua arah berkecepatan tinggi antara Android dan browser Windows secara lokal lewat Wi-Fi tanpa internet.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

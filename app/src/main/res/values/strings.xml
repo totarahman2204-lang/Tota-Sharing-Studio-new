@@ -1,0 +1,20 @@
+<resources>
+    <string name="app_name">Tota Sharing Studio</string>
+    <string name="studio_tagline">Wi-Fi P2P Studio</string>
+    <string name="nav_studio">Studio</string>
+    <string name="nav_files">File</string>
+    <string name="nav_audio">Audio</string>
+    <string name="nav_activity">Aktivitas</string>
+    <string name="server_status_running">Aktif</string>
+    <string name="server_status_stopped">Mati</string>
+    <string name="start_server">Aktifkan</string>
+    <string name="stop_server">Matikan</string>
+    <string name="copy_url">Salin</string>
+    <string name="share_url">Bagikan</string>
+    <string name="url_copied">URL disalin</string>
+    <string name="mount_folder">Mount</string>
+    <string name="pick_media">Media</string>
+    <string name="pick_documents">Dokumen</string>
+    <string name="notification_channel_name">Tota Sharing Studio Server</string>
+    <string name="notification_channel_desc">Menjaga koneksi transfer file dan audio P2P lokal tetap aktif</string>
+</resources>

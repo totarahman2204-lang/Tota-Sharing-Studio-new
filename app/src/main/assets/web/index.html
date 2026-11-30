@@ -1,0 +1,1046 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tota Sharing Studio — Web Portal</title>
+<style>
+  :root {
+    --bg: #080c14;
+    --surface: #111827;
+    --surface-2: #182235;
+    --surface-3: #1f2b42;
+    --border: rgba(148, 163, 184, 0.16);
+    --text: #f1f5f9;
+    --muted: #94a3b8;
+    --cyan: #00d4ff;
+    --cyan-soft: rgba(0, 212, 255, 0.14);
+    --emerald: #10b981;
+    --emerald-soft: rgba(16, 185, 129, 0.15);
+    --amber: #f59e0b;
+    --danger: #ef4444;
+    --mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
+    --sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: radial-gradient(circle at 12% 0%, rgba(0,212,255,0.09), transparent 40%),
+                radial-gradient(circle at 88% 10%, rgba(16,185,129,0.08), transparent 36%),
+                var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    min-height: 100vh;
+  }
+  .app { max-width: 1320px; margin: 0 auto; padding: 20px; }
+
+  /* Header */
+  .topbar {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 16px; padding: 16px 20px; background: rgba(17, 24, 39, 0.88);
+    border: 1px solid var(--border); border-radius: 18px;
+    backdrop-filter: blur(12px); margin-bottom: 18px;
+  }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand-badge {
+    width: 44px; height: 44px; border-radius: 12px;
+    background: linear-gradient(135deg, #00d4ff 0%, #10b981 100%);
+    display: grid; place-items: center; color: #06101c; font-weight: 800;
+    box-shadow: 0 8px 24px rgba(0, 212, 255, 0.24);
+  }
+  .brand h1 { margin: 0; font-size: 1.2rem; letter-spacing: -0.02em; }
+  .brand .sub { font-size: 0.82rem; color: var(--muted); display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--emerald);
+    box-shadow: 0 0 0 4px rgba(16,185,129,0.2); display: inline-block;
+  }
+  .stats-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .stat-pill {
+    padding: 8px 13px; border-radius: 11px; background: var(--surface-2);
+    border: 1px solid var(--border); font-size: 0.8rem;
+  }
+  .stat-pill span { color: var(--muted); margin-right: 6px; }
+  .stat-pill strong { font-family: var(--mono); color: var(--cyan); }
+
+  /* Main layout */
+  .grid-main {
+    display: grid;
+    grid-template-columns: 1.45fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 980px) { .grid-main { grid-template-columns: 1fr; } }
+
+  .panel {
+    background: rgba(17, 24, 39, 0.92);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 18px;
+    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+  }
+  .panel-head {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; margin-bottom: 14px;
+  }
+  .panel-title { font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 8px; margin: 0; }
+
+  /* Buttons & Inputs */
+  .btn {
+    border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+    padding: 9px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+    transition: all 0.15s ease; text-decoration: none;
+  }
+  .btn:hover { background: var(--surface-3); border-color: rgba(0,212,255,0.45); transform: translateY(-1px); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+  .btn-primary {
+    background: linear-gradient(135deg, #00d4ff 0%, #0ea5e9 100%);
+    color: #061320; border-color: transparent;
+  }
+  .btn-primary:hover { filter: brightness(1.08); border-color: transparent; }
+  .btn-emerald {
+    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
+    color: #031911; border-color: transparent;
+  }
+  .btn-danger { background: rgba(239,68,68,0.14); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
+  .btn-sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
+
+  .input, .select {
+    background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+    padding: 9px 12px; border-radius: 10px; font-size: 0.86rem; outline: none;
+  }
+  .input:focus, .select:focus { border-color: var(--cyan); }
+
+  /* Breadcrumb & toolbar */
+  .toolbar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  .breadcrumbs {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
+    background: var(--surface-2); padding: 6px 10px; border-radius: 10px;
+    border: 1px solid var(--border); font-size: 0.82rem; flex: 1; min-width: 200px;
+  }
+  .crumb {
+    color: var(--cyan); cursor: pointer; padding: 3px 7px; border-radius: 6px; font-weight: 600;
+  }
+  .crumb:hover { background: var(--cyan-soft); }
+  .crumb-sep { color: var(--muted); }
+
+  .action-bar {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px;
+  }
+
+  /* File List */
+  .file-list { display: flex; flex-direction: column; gap: 6px; max-height: 580px; overflow-y: auto; padding-right: 4px; }
+  .file-row {
+    display: grid;
+    grid-template-columns: 28px 40px 1fr auto;
+    align-items: center; gap: 12px;
+    padding: 10px 12px; border-radius: 12px;
+    background: var(--surface-2); border: 1px solid transparent;
+    transition: 0.14s ease;
+  }
+  .file-row:hover { border-color: rgba(0,212,255,0.32); background: #1d293f; }
+  .file-icon {
+    width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
+    background: rgba(0,212,255,0.12); color: var(--cyan); font-weight: 700; font-size: 0.72rem;
+    overflow: hidden; flex-shrink: 0;
+  }
+  .file-icon.dir { background: rgba(245, 158, 11, 0.14); color: var(--amber); }
+  .file-icon img { width: 100%; height: 100%; object-fit: cover; }
+  .file-meta { min-width: 0; cursor: pointer; }
+  .file-name { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-sub { font-size: 0.76rem; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
+  .file-actions { display: flex; gap: 6px; align-items: center; }
+
+  .empty-state {
+    text-align: center; padding: 38px 18px; color: var(--muted);
+    border: 1px dashed var(--border); border-radius: 14px; background: rgba(24,34,53,0.4);
+  }
+
+  /* Upload Dropzone */
+  .dropzone {
+    border: 2px dashed rgba(0, 212, 255, 0.42);
+    background: linear-gradient(180deg, rgba(0,212,255,0.06), rgba(16,185,129,0.03));
+    border-radius: 16px; padding: 26px 18px; text-align: center;
+    transition: all 0.18s ease; cursor: pointer;
+  }
+  .dropzone.dragover {
+    border-color: var(--emerald);
+    background: rgba(16, 185, 129, 0.14);
+    transform: scale(1.01);
+  }
+  .dropzone h3 { margin: 8px 0 4px; font-size: 1rem; }
+  .dropzone p { margin: 0 0 14px; font-size: 0.82rem; color: var(--muted); }
+  .drop-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+
+  .queue-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; max-height: 290px; overflow-y: auto; }
+  .queue-item {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
+  }
+  .queue-top { display: flex; justify-content: space-between; gap: 8px; font-size: 0.83rem; font-weight: 600; }
+  .queue-top .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .queue-top .speed { font-family: var(--mono); color: var(--emerald); flex-shrink: 0; }
+  .progress-track { height: 7px; border-radius: 99px; background: #0b1220; overflow: hidden; margin: 8px 0 6px; }
+  .progress-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--cyan), var(--emerald)); width: 0%; transition: width 0.1s linear; }
+  .queue-bottom { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); font-family: var(--mono); }
+
+  /* Clip Drop */
+  .clip-box { margin-top: 18px; }
+  .clip-row { display: flex; gap: 8px; margin-bottom: 10px; }
+  .clip-list { display: flex; flex-direction: column; gap: 7px; max-height: 170px; overflow-y: auto; }
+  .clip-card {
+    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
+    padding: 9px 11px; display: flex; justify-content: space-between; align-items: start; gap: 10px;
+    font-size: 0.84rem; word-break: break-word;
+  }
+
+  /* Modals */
+  .modal-backdrop {
+    position: fixed; inset: 0; background: rgba(5, 9, 16, 0.82); backdrop-filter: blur(8px);
+    display: none; place-items: center; z-index: 100; padding: 18px;
+  }
+  .modal-backdrop.open { display: grid; }
+  .modal {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
+    max-width: 860px; width: 100%; max-height: 90vh; overflow: hidden;
+    display: flex; flex-direction: column;
+  }
+  .modal-head {
+    padding: 14px 18px; border-bottom: 1px solid var(--border);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .modal-body { padding: 18px; overflow: auto; text-align: center; }
+  .modal-body img, .modal-body video { max-width: 100%; max-height: 68vh; border-radius: 10px; }
+
+  .pin-card { max-width: 380px; width: 100%; padding: 26px; text-align: center; }
+  .pin-input {
+    width: 100%; text-align: center; font-size: 1.7rem; letter-spacing: 0.45em;
+    font-family: var(--mono); padding: 12px; margin: 14px 0;
+  }
+
+  ::-webkit-scrollbar { width: 7px; height: 7px; }
+  ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.28); border-radius: 99px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-badge">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M7 17L17 7M17 7H9M17 7V15" />
+          <path d="M17 17L7 7" opacity="0.35"/>
+          <path d="M7 7v8M7 7h8" opacity="0.0"/>
+          <path d="M4 12l4-4m-4 4l4 4m12-4l-4-4m4 4l-4 4" />
+        </svg>
+      </div>
+      <div>
+        <h1>Tota Sharing Studio</h1>
+        <div class="sub"><span class="dot"></span> <span id="deviceLabel">Menghubungkan ke Android...</span></div>
+      </div>
+    </div>
+    <div class="stats-row">
+      <div class="stat-pill"><span>HP → Windows</span><strong id="statSent">0 B</strong></div>
+      <div class="stat-pill"><span>Windows → HP</span><strong id="statRecv">0 B</strong></div>
+      <button class="btn btn-sm" onclick="refreshAll()">↻ Refresh</button>
+    </div>
+  </header>
+
+  <main class="grid-main">
+    <!-- Left: Phone File Explorer -->
+    <section class="panel">
+      <div class="panel-head">
+        <h2 class="panel-title">📁 Explorer File HP (Android → Windows)</h2>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <input class="input" id="searchInput" placeholder="Cari file di folder ini..." style="width:190px;" oninput="renderList()" />
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <div class="breadcrumbs" id="breadcrumbs"></div>
+      </div>
+
+      <div class="action-bar" id="explorerActions">
+        <label class="btn btn-sm" style="cursor:pointer;">
+          <input type="checkbox" id="selectAllBox" onchange="toggleSelectAll(this.checked)" /> Pilih Semua
+        </label>
+        <button class="btn btn-primary btn-sm" id="btnZipSelected" disabled onclick="downloadSelectedZip()">⬇ Unduh Terpilih (ZIP)</button>
+        <button class="btn btn-sm" id="btnNewFolder" style="display:none;" onclick="createNewFolder()">+ Folder Baru</button>
+      </div>
+
+      <div class="file-list" id="fileList">
+        <div class="empty-state">Memuat daftar file dari Android...</div>
+      </div>
+    </section>
+
+    <!-- Right: High-Speed Upload & Local Clip -->
+    <div style="display:flex; flex-direction:column; gap:18px;">
+      <section class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">⚡ Kirim ke HP (Windows → Android)</h2>
+        </div>
+
+        <div style="margin-bottom:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+          <label for="uploadTarget" style="font-size:0.82rem; color:var(--muted);">Simpan ke:</label>
+          <select class="select" id="uploadTarget" style="flex:1; min-width:180px;"></select>
+        </div>
+
+        <div class="dropzone" id="dropzone">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="17 8 12 3 7 8"/>
+            <line x1="12" y1="3" x2="12" y2="15"/>
+          </svg>
+          <h3>Tarik &amp; Lepas File atau Folder ke Sini</h3>
+          <p>Transfer langsung via TCP Wi-Fi lokal berkecepatan penuh tanpa batas ukuran.</p>
+          <div class="drop-buttons">
+            <button class="btn btn-primary btn-sm" type="button" onclick="document.getElementById('filePicker').click()">Pilih File</button>
+            <button class="btn btn-emerald btn-sm" type="button" onclick="document.getElementById('folderPicker').click()">Pilih Folder</button>
+          </div>
+          <input type="file" id="filePicker" multiple hidden />
+          <input type="file" id="folderPicker" webkitdirectory directory multiple hidden />
+        </div>
+
+        <div class="queue-list" id="uploadQueue"></div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">🎙 Audio P2P &amp; OBS Studio</h2>
+          <span id="audioMicBadge" style="font-size:0.76rem; color:var(--cyan);">Menghubungkan...</span>
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+          <button class="btn btn-sm" id="btnWinSpeaker" onclick="toggleWinSpeaker()">🔊 Dengar di PC</button>
+          <button class="btn btn-primary btn-sm" id="btnWinMic" onclick="toggleWinMic()">🎤 Mic PC</button>
+          <a class="btn btn-sm" href="/obs-audio" target="_blank">📺 Buka OBS Source</a>
+        </div>
+        <div style="font-size:0.75rem; color:var(--muted); margin-bottom:6px;">
+          OBS Browser Source: <code id="obsBrowserUrl" style="color:var(--cyan);">/obs-audio</code>
+          &nbsp;|&nbsp; OBS Media WAV: <code id="obsWavUrl" style="color:var(--emerald);">/api/audio/stream.wav</code>
+        </div>
+        <div class="progress-track" style="margin:6px 0 0;"><div class="progress-fill" id="winAudioMeter"></div></div>
+      </section>
+
+      <section class="panel clip-box">
+        <div class="panel-head">
+          <h2 class="panel-title">📋 Clip Teks / Link Lokal</h2>
+          <span style="font-size:0.76rem; color:var(--muted);">Instan HP ↔ Windows</span>
+        </div>
+        <div class="clip-row">
+          <input class="input" id="clipInput" placeholder="Tempel teks atau link untuk dikirim ke HP..." style="flex:1;" onkeydown="if(event.key==='Enter')sendClip()" />
+          <button class="btn btn-primary btn-sm" onclick="sendClip()">Kirim</button>
+        </div>
+        <div class="clip-list" id="clipList">
+          <div style="font-size:0.82rem; color:var(--muted);">Belum ada clip teks.</div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- Preview Modal -->
+<div class="modal-backdrop" id="previewModal" onclick="if(event.target===this)closePreview()">
+  <div class="modal">
+    <div class="modal-head">
+      <strong id="previewTitle" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Preview</strong>
+      <div style="display:flex; gap:8px;">
+        <a id="previewDownloadBtn" class="btn btn-primary btn-sm" download>⬇ Unduh</a>
+        <button class="btn btn-sm" onclick="closePreview()">✕ Tutup</button>
+      </div>
+    </div>
+    <div class="modal-body" id="previewBody"></div>
+  </div>
+</div>
+
+<!-- PIN Auth Modal -->
+<div class="modal-backdrop" id="pinModal">
+  <div class="modal pin-card">
+    <h2 style="margin:0 0 6px;">🔒 Studio Terkunci PIN</h2>
+    <p style="margin:0; font-size:0.85rem; color:var(--muted);">Masukkan 4 digit PIN yang ditampilkan di aplikasi Tota Sharing Studio pada HP Anda.</p>
+    <input class="input pin-input" id="pinInput" maxlength="6" type="password" inputmode="numeric" placeholder="••••" onkeydown="if(event.key==='Enter')submitPin()" />
+    <div id="pinError" style="color:var(--danger); font-size:0.82rem; min-height:20px; margin-bottom:8px;"></div>
+    <button class="btn btn-primary" style="width:100%; justify-content:center;" onclick="submitPin()">Buka Akses Studio</button>
+  </div>
+</div>
+
+<script>
+let studioToken = localStorage.getItem('tota_studio_token') || '';
+let currentFolderId = '';
+let currentPath = '';
+let currentCanWrite = false;
+let currentItems = [];
+let selectedPaths = new Set();
+let mountedFolders = [];
+let uploadJobs = [];
+let activeUploads = 0;
+const MAX_CONCURRENT_UPLOADS = 2;
+
+function authHeaders(extra = {}) {
+  const h = { ...extra };
+  if (studioToken) h['X-Studio-Token'] = studioToken;
+  return h;
+}
+
+async function apiFetch(url, options = {}) {
+  options.headers = authHeaders(options.headers || {});
+  const res = await fetch(url, options);
+  if (res.status === 401) {
+    document.getElementById('pinModal').classList.add('open');
+    document.getElementById('pinInput').focus();
+    throw new Error('PIN_REQUIRED');
+  }
+  return res;
+}
+
+function formatBytes(bytes) {
+  if (!bytes || bytes <= 0) return '0 B';
+  const units = ['B', 'KB', 'MB', 'GB', 'TB'];
+  const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)));
+  return (bytes / Math.pow(1024, i)).toFixed(i === 0 ? 0 : 2) + ' ' + units[i];
+}
+
+function esc(str) {
+  return String(str || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function loadInfo() {
+  try {
+    const res = await fetch('/api/info', { headers: authHeaders() });
+    const info = await res.json();
+    document.getElementById('deviceLabel').textContent =
+      `${info.deviceName} • Wi-Fi P2P Lokal (Port ${info.port})`;
+    document.getElementById('statSent').textContent = formatBytes(info.totalBytesSent);
+    document.getElementById('statRecv').textContent = formatBytes(info.totalBytesReceived);
+    mountedFolders = info.mountedFolders || [];
+
+    const targetSel = document.getElementById('uploadTarget');
+    const prevVal = targetSel.value;
+    targetSel.innerHTML = `<option value="downloads">Downloads / Tota Sharing Studio (Default)</option>`;
+    for (const f of mountedFolders) {
+      if (f.canWrite) {
+        const opt = document.createElement('option');
+        opt.value = f.id;
+        opt.textContent = `📁 ${f.name} (Folder HP)`;
+        targetSel.appendChild(opt);
+      }
+    }
+    if (prevVal && [...targetSel.options].some(o => o.value === prevVal)) {
+      targetSel.value = prevVal;
+    } else if (info.defaultUploadTarget) {
+      targetSel.value = info.defaultUploadTarget;
+    }
+
+    if (info.pinRequired && !info.authenticated) {
+      document.getElementById('pinModal').classList.add('open');
+      return false;
+    }
+    document.getElementById('pinModal').classList.remove('open');
+    return true;
+  } catch (e) {
+    console.error(e);
+    return false;
+  }
+}
+
+async function submitPin() {
+  const pin = document.getElementById('pinInput').value.trim();
+  const errEl = document.getElementById('pinError');
+  errEl.textContent = '';
+  try {
+    const res = await fetch('/api/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pin })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      errEl.textContent = 'PIN salah. Periksa PIN di layar HP.';
+      return;
+    }
+    studioToken = data.token || '';
+    localStorage.setItem('tota_studio_token', studioToken);
+    document.getElementById('pinModal').classList.remove('open');
+    await refreshAll();
+  } catch (e) {
+    errEl.textContent = 'Gagal terhubung ke HP.';
+  }
+}
+
+async function browse(folderId = '', path = '') {
+  currentFolderId = folderId;
+  currentPath = path;
+  selectedPaths.clear();
+  document.getElementById('selectAllBox').checked = false;
+  updateZipButton();
+
+  try {
+    const params = new URLSearchParams();
+    if (folderId) params.set('folderId', folderId);
+    if (path) params.set('path', path);
+    const res = await apiFetch('/api/browse?' + params.toString());
+    const data = await res.json();
+    currentItems = data.items || [];
+    currentCanWrite = !!data.canWrite;
+    document.getElementById('btnNewFolder').style.display =
+      (folderId && folderId !== 'quick' && folderId !== 'received' && currentCanWrite) ? 'inline-flex' : 'none';
+    renderBreadcrumbs(data.folderName || '');
+    renderList();
+  } catch (e) {
+    if (e.message !== 'PIN_REQUIRED') {
+      document.getElementById('fileList').innerHTML =
+        `<div class="empty-state">Gagal memuat folder: ${esc(e.message)}</div>`;
+    }
+  }
+}
+
+function renderBreadcrumbs(folderName) {
+  const bc = document.getElementById('breadcrumbs');
+  let html = `<span class="crumb" onclick="browse('', '')">🏠 Root HP</span>`;
+  if (currentFolderId) {
+    html += `<span class="crumb-sep">/</span><span class="crumb" onclick="browse('${esc(currentFolderId)}', '')">${esc(folderName || currentFolderId)}</span>`;
+    if (currentPath) {
+      const parts = currentPath.split('/').filter(Boolean);
+      let acc = '';
+      for (const p of parts) {
+        acc = acc ? `${acc}/${p}` : p;
+        const snap = acc;
+        html += `<span class="crumb-sep">/</span><span class="crumb" onclick="browse('${esc(currentFolderId)}', '${esc(snap)}')">${esc(p)}</span>`;
+      }
+    }
+  }
+  bc.innerHTML = html;
+}
+
+function renderList() {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const listEl = document.getElementById('fileList');
+  const filtered = q ? currentItems.filter(it => it.name.toLowerCase().includes(q)) : currentItems;
+
+  if (!filtered.length) {
+    listEl.innerHTML = `<div class="empty-state">${
+      !currentFolderId
+        ? 'Belum ada folder/file yang dibagikan. Gunakan "Mount Folder HP" atau "Pilih Foto/File" di aplikasi Android.'
+        : 'Folder ini kosong atau tidak ada file yang cocok.'
+    }</div>`;
+    return;
+  }
+
+  listEl.innerHTML = filtered.map((item, idx) => {
+    const key = item.key || `${item.folderId}|${item.path}`;
+    const isChecked = selectedPaths.has(key);
+    const isRootVirtual = !currentFolderId;
+    const isImage = (item.mime || '').startsWith('image/');
+    const tokenQ = studioToken ? `&token=${encodeURIComponent(studioToken)}` : '';
+    const dlUrl = item.quickId
+      ? `/api/download?quickId=${encodeURIComponent(item.quickId)}${tokenQ}`
+      : `/api/download?folderId=${encodeURIComponent(item.folderId)}&path=${encodeURIComponent(item.path)}${tokenQ}`;
+    const previewUrl = item.quickId
+      ? `/api/preview?quickId=${encodeURIComponent(item.quickId)}${tokenQ}`
+      : `/api/preview?folderId=${encodeURIComponent(item.folderId)}&path=${encodeURIComponent(item.path)}${tokenQ}`;
+    const zipUrl = `/api/zip?folderId=${encodeURIComponent(item.folderId)}&path=${encodeURIComponent(item.path)}${tokenQ}`;
+
+    const iconHtml = item.isDir
+      ? `<div class="file-icon dir">📁</div>`
+      : isImage
+        ? `<div class="file-icon"><img src="${previewUrl}" loading="lazy" alt="" /></div>`
+        : `<div class="file-icon">${esc((item.ext || 'FILE').slice(0,4).toUpperCase())}</div>`;
+
+    const subText = item.isDir
+      ? (item.subtitle || 'Folder')
+      : `${formatBytes(item.size)}${item.subtitle ? ' • ' + item.subtitle : ''}`;
+
+    const checkboxHtml = isRootVirtual
+      ? `<span></span>`
+      : `<input type="checkbox" ${isChecked ? 'checked' : ''} onchange="toggleSelectItem('${esc(key)}', this.checked)" />`;
+
+    const clickAction = item.isDir
+      ? `browse('${esc(item.folderId)}', '${esc(item.path || '')}')`
+      : `openPreview(${idx})`;
+
+    let actionsHtml = '';
+    if (item.isDir) {
+      actionsHtml += `<button class="btn btn-sm" onclick="browse('${esc(item.folderId)}', '${esc(item.path || '')}')">Buka</button>`;
+      if (item.folderId !== 'quick' || item.size > 0) {
+        actionsHtml += `<a class="btn btn-primary btn-sm" href="${zipUrl}">ZIP</a>`;
+      }
+    } else {
+      actionsHtml += `<button class="btn btn-sm" onclick="openPreview(${idx})">Lihat</button>`;
+      actionsHtml += `<a class="btn btn-primary btn-sm" href="${dlUrl}" download="${esc(item.name)}">Unduh</a>`;
+    }
+    if (!isRootVirtual && currentCanWrite && item.folderId !== 'quick' && item.folderId !== 'received') {
+      actionsHtml += `<button class="btn btn-danger btn-sm" onclick="deleteItem('${esc(item.folderId)}', '${esc(item.path)}', '${esc(item.name)}')">✕</button>`;
+    }
+
+    return `<div class="file-row">
+      ${checkboxHtml}
+      ${iconHtml}
+      <div class="file-meta" onclick="${clickAction}">
+        <div class="file-name" title="${esc(item.name)}">${esc(item.name)}</div>
+        <div class="file-sub">${esc(subText)}</div>
+      </div>
+      <div class="file-actions">${actionsHtml}</div>
+    </div>`;
+  }).join('');
+}
+
+function toggleSelectItem(key, checked) {
+  if (checked) selectedPaths.add(key); else selectedPaths.delete(key);
+  updateZipButton();
+}
+
+function toggleSelectAll(checked) {
+  selectedPaths.clear();
+  if (checked && currentFolderId) {
+    for (const it of currentItems) {
+      selectedPaths.add(it.key || `${it.folderId}|${it.path}`);
+    }
+  }
+  updateZipButton();
+  renderList();
+}
+
+function updateZipButton() {
+  const btn = document.getElementById('btnZipSelected');
+  btn.disabled = selectedPaths.size === 0;
+  btn.textContent = selectedPaths.size > 0
+    ? `⬇ Unduh Terpilih (${selectedPaths.size}) ZIP`
+    : '⬇ Unduh Terpilih (ZIP)';
+}
+
+async function downloadSelectedZip() {
+  if (selectedPaths.size === 0) return;
+  const items = [];
+  for (const key of selectedPaths) {
+    const it = currentItems.find(x => (x.key || `${x.folderId}|${x.path}`) === key);
+    if (it) items.push({ folderId: it.folderId, path: it.path || '', quickId: it.quickId || '' });
+  }
+  const res = await apiFetch('/api/zip', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ items })
+  });
+  const blob = await res.blob();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `TotaSharing-${Date.now()}.zip`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 30000);
+}
+
+function openPreview(idx) {
+  const q = document.getElementById('searchInput').value.trim().toLowerCase();
+  const filtered = q ? currentItems.filter(it => it.name.toLowerCase().includes(q)) : currentItems;
+  const item = filtered[idx];
+  if (!item) return;
+
+  const tokenQ = studioToken ? `&token=${encodeURIComponent(studioToken)}` : '';
+  const previewUrl = item.quickId
+    ? `/api/preview?quickId=${encodeURIComponent(item.quickId)}${tokenQ}`
+    : `/api/preview?folderId=${encodeURIComponent(item.folderId)}&path=${encodeURIComponent(item.path)}${tokenQ}`;
+  const dlUrl = item.quickId
+    ? `/api/download?quickId=${encodeURIComponent(item.quickId)}${tokenQ}`
+    : `/api/download?folderId=${encodeURIComponent(item.folderId)}&path=${encodeURIComponent(item.path)}${tokenQ}`;
+
+  document.getElementById('previewTitle').textContent = item.name;
+  const dlBtn = document.getElementById('previewDownloadBtn');
+  dlBtn.href = dlUrl;
+  dlBtn.download = item.name;
+
+  const body = document.getElementById('previewBody');
+  const mime = (item.mime || '').toLowerCase();
+  if (mime.startsWith('image/')) {
+    body.innerHTML = `<img src="${previewUrl}" alt="${esc(item.name)}" />`;
+  } else if (mime.startsWith('video/')) {
+    body.innerHTML = `<video src="${previewUrl}" controls autoplay style="width:100%"></video>`;
+  } else if (mime.startsWith('audio/')) {
+    body.innerHTML = `<audio src="${previewUrl}" controls autoplay style="width:100%"></audio>`;
+  } else if (mime === 'application/pdf') {
+    body.innerHTML = `<iframe src="${previewUrl}" style="width:100%; height:68vh; border:none; border-radius:10px;"></iframe>`;
+  } else {
+    body.innerHTML = `<div style="padding:26px;">
+      <p style="color:var(--muted)">Preview langsung tidak tersedia untuk tipe <code>${esc(mime || 'binary')}</code> (${formatBytes(item.size)}).</p>
+      <a class="btn btn-primary" href="${dlUrl}" download="${esc(item.name)}">⬇ Unduh File Sekarang</a>
+    </div>`;
+  }
+  document.getElementById('previewModal').classList.add('open');
+}
+
+function closePreview() {
+  document.getElementById('previewModal').classList.remove('open');
+  document.getElementById('previewBody').innerHTML = '';
+}
+
+async function createNewFolder() {
+  const name = prompt('Nama folder baru di HP:');
+  if (!name || !name.trim()) return;
+  const res = await apiFetch('/api/mkdir', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ folderId: currentFolderId, parentPath: currentPath, name: name.trim() })
+  });
+  if (res.ok) browse(currentFolderId, currentPath);
+  else alert('Gagal membuat folder.');
+}
+
+async function deleteItem(folderId, path, name) {
+  if (!confirm(`Hapus "${name}" dari HP?`)) return;
+  const res = await apiFetch(`/api/item?folderId=${encodeURIComponent(folderId)}&path=${encodeURIComponent(path)}`, {
+    method: 'DELETE'
+  });
+  if (res.ok) browse(currentFolderId, currentPath);
+  else alert('Gagal menghapus item.');
+}
+
+// --- High-Speed Drag & Drop / File & Folder Upload ---
+const dropzone = document.getElementById('dropzone');
+dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
+dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+dropzone.addEventListener('drop', async e => {
+  e.preventDefault();
+  dropzone.classList.remove('dragover');
+  const items = e.dataTransfer.items;
+  if (items && items.length && items[0].webkitGetAsEntry) {
+    const entries = [];
+    for (const item of items) {
+      const entry = item.webkitGetAsEntry();
+      if (entry) entries.push(entry);
+    }
+    const collected = [];
+    for (const entry of entries) await traverseEntry(entry, '', collected);
+    enqueueUploads(collected);
+  } else if (e.dataTransfer.files && e.dataTransfer.files.length) {
+    enqueueUploads([...e.dataTransfer.files].map(f => ({ file: f, relPath: f.webkitRelativePath || f.name })));
+  }
+});
+
+async function traverseEntry(entry, prefix, out) {
+  if (entry.isFile) {
+    await new Promise(resolve => entry.file(file => {
+      out.push({ file, relPath: prefix ? `${prefix}/${file.name}` : file.name });
+      resolve();
+    }, resolve));
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    const readAll = async () => new Promise(resolve => reader.readEntries(resolve, () => resolve([])));
+    let batch = await readAll();
+    while (batch.length > 0) {
+      const nextPrefix = prefix ? `${prefix}/${entry.name}` : entry.name;
+      for (const child of batch) await traverseEntry(child, nextPrefix, out);
+      batch = await readAll();
+    }
+  }
+}
+
+document.getElementById('filePicker').addEventListener('change', e => {
+  const files = [...e.target.files].map(f => ({ file: f, relPath: f.name }));
+  enqueueUploads(files);
+  e.target.value = '';
+});
+document.getElementById('folderPicker').addEventListener('change', e => {
+  const files = [...e.target.files].map(f => ({ file: f, relPath: f.webkitRelativePath || f.name }));
+  enqueueUploads(files);
+  e.target.value = '';
+});
+
+function enqueueUploads(list) {
+  const target = document.getElementById('uploadTarget').value || 'downloads';
+  for (const item of list) {
+    uploadJobs.unshift({
+      id: Math.random().toString(36).slice(2),
+      file: item.file,
+      relPath: item.relPath,
+      target,
+      progress: 0,
+      loaded: 0,
+      total: item.file.size,
+      speed: 0,
+      status: 'queued',
+      xhr: null
+    });
+  }
+  renderQueue();
+  pumpUploads();
+}
+
+function pumpUploads() {
+  while (activeUploads < MAX_CONCURRENT_UPLOADS) {
+    const next = [...uploadJobs].reverse().find(j => j.status === 'queued');
+    if (!next) break;
+    startUpload(next);
+  }
+}
+
+function startUpload(job) {
+  activeUploads++;
+  job.status = 'uploading';
+  const xhr = new XMLHttpRequest();
+  job.xhr = xhr;
+
+  let lastTime = performance.now();
+  let lastLoaded = 0;
+
+  xhr.open('POST', '/api/upload', true);
+  if (studioToken) xhr.setRequestHeader('X-Studio-Token', studioToken);
+  xhr.setRequestHeader('X-File-Name', encodeURIComponent(job.file.name));
+  xhr.setRequestHeader('X-Relative-Path', encodeURIComponent(job.relPath));
+  xhr.setRequestHeader('X-Target-Folder', encodeURIComponent(job.target));
+  xhr.setRequestHeader('X-Mime-Type', job.file.type || 'application/octet-stream');
+
+  xhr.upload.onprogress = e => {
+    if (!e.lengthComputable) return;
+    const now = performance.now();
+    const dt = (now - lastTime) / 1000;
+    if (dt >= 0.25) {
+      job.speed = (e.loaded - lastLoaded) / dt;
+      lastTime = now;
+      lastLoaded = e.loaded;
+    }
+    job.loaded = e.loaded;
+    job.total = e.total;
+    job.progress = e.total > 0 ? Math.min(100, (e.loaded / e.total) * 100) : 100;
+    renderQueue();
+  };
+
+  xhr.onload = () => {
+    activeUploads--;
+    if (xhr.status >= 200 && xhr.status < 300) {
+      job.status = 'done';
+      job.progress = 100;
+      loadInfo();
+      if (currentFolderId === job.target || currentFolderId === 'received') {
+        browse(currentFolderId, currentPath);
+      }
+    } else if (xhr.status === 401) {
+      job.status = 'error';
+      document.getElementById('pinModal').classList.add('open');
+    } else {
+      job.status = 'error';
+    }
+    renderQueue();
+    pumpUploads();
+  };
+
+  xhr.onerror = () => { activeUploads--; job.status = 'error'; renderQueue(); pumpUploads(); };
+  xhr.onabort = () => { activeUploads--; job.status = 'cancelled'; renderQueue(); pumpUploads(); };
+
+  xhr.send(job.file);
+  renderQueue();
+}
+
+function cancelUpload(id) {
+  const job = uploadJobs.find(j => j.id === id);
+  if (!job) return;
+  if (job.xhr && job.status === 'uploading') job.xhr.abort();
+  else if (job.status === 'queued') { job.status = 'cancelled'; renderQueue(); }
+}
+
+function renderQueue() {
+  const el = document.getElementById('uploadQueue');
+  if (!uploadJobs.length) { el.innerHTML = ''; return; }
+  el.innerHTML = uploadJobs.slice(0, 30).map(j => {
+    const statusText = j.status === 'done'
+      ? '✓ Selesai'
+      : j.status === 'uploading'
+        ? `${formatBytes(j.speed)}/s`
+        : j.status === 'queued'
+          ? 'Antre'
+          : j.status === 'cancelled' ? 'Dibatalkan' : 'Gagal';
+    const color = j.status === 'done' ? 'var(--emerald)' : j.status === 'error' ? 'var(--danger)' : 'var(--cyan)';
+    return `<div class="queue-item">
+      <div class="queue-top">
+        <span class="name" title="${esc(j.relPath)}">${esc(j.relPath)}</span>
+        <span class="speed" style="color:${color}">${statusText}</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" style="width:${j.progress.toFixed(1)}%"></div></div>
+      <div class="queue-bottom">
+        <span>${formatBytes(j.loaded)} / ${formatBytes(j.total)} (${j.progress.toFixed(0)}%)</span>
+        ${(j.status === 'uploading' || j.status === 'queued')
+          ? `<button class="btn btn-sm" style="padding:2px 8px;" onclick="cancelUpload('${j.id}')">Batal</button>`
+          : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+
+// --- Local Clip ---
+async function loadClips() {
+  try {
+    const res = await apiFetch('/api/clips');
+    const data = await res.json();
+    const clips = data.clips || [];
+    const el = document.getElementById('clipList');
+    if (!clips.length) {
+      el.innerHTML = `<div style="font-size:0.82rem; color:var(--muted);">Belum ada clip teks.</div>`;
+      return;
+    }
+    el.innerHTML = clips.map(c => `
+      <div class="clip-card">
+        <div>
+          <div style="font-size:0.72rem; color:var(--cyan); font-weight:700; margin-bottom:2px;">${esc(c.sender)}</div>
+          <div>${esc(c.text)}</div>
+        </div>
+        <button class="btn btn-sm" onclick="copyText(${JSON.stringify(c.text)})">Salin</button>
+      </div>`).join('');
+  } catch (_) {}
+}
+
+async function sendClip() {
+  const input = document.getElementById('clipInput');
+  const text = input.value.trim();
+  if (!text) return;
+  await apiFetch('/api/clips', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ text, sender: 'Windows Browser' })
+  });
+  input.value = '';
+  loadClips();
+}
+
+function copyText(t) {
+  navigator.clipboard?.writeText(t);
+}
+
+// --- Live P2P Audio WebSocket ---
+let audioWs = null;
+let audioCtx = null;
+let winSpeakerOn = false;
+let winMicOn = false;
+let nextPlayTime = 0;
+let micStream = null;
+let micProcessor = null;
+
+function ensureAudioCtx() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function initAudioWs() {
+  document.getElementById('obsBrowserUrl').textContent = `${location.origin}/obs-audio`;
+  document.getElementById('obsWavUrl').textContent = `${location.origin}/api/audio/stream.wav`;
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  audioWs = new WebSocket(`${proto}//${location.host}/ws/audio?name=Windows%20Browser`);
+  audioWs.binaryType = 'arraybuffer';
+  audioWs.onopen = () => {
+    document.getElementById('audioMicBadge').textContent = 'Terhubung • Mic Idle';
+  };
+  audioWs.onmessage = ev => {
+    if (typeof ev.data === 'string') {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'mic_revoked') {
+          stopWinMic(false);
+        } else if (msg.type === 'state') {
+          const badge = document.getElementById('audioMicBadge');
+          badge.textContent = msg.activeMicName
+            ? `Mic Aktif: ${msg.activeMicName} (${(msg.peers || []).length} perangkat)`
+            : `Mic Idle • ${(msg.peers || []).length} perangkat`;
+        }
+      } catch (_) {}
+      return;
+    }
+    const int16 = new Int16Array(ev.data);
+    const floats = new Float32Array(int16.length);
+    let sum = 0;
+    for (let i = 0; i < int16.length; i++) {
+      const f = int16[i] / 32768.0;
+      floats[i] = f;
+      sum += f * f;
+    }
+    const rms = Math.min(100, Math.round(Math.sqrt(sum / Math.max(1, int16.length)) * 280));
+    document.getElementById('winAudioMeter').style.width = rms + '%';
+    if (!winSpeakerOn) return;
+    ensureAudioCtx();
+    const buf = audioCtx.createBuffer(1, floats.length, 48000);
+    buf.getChannelData(0).set(floats);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(audioCtx.destination);
+    const now = audioCtx.currentTime;
+    if (nextPlayTime < now || nextPlayTime > now + 0.25) nextPlayTime = now + 0.03;
+    src.start(nextPlayTime);
+    nextPlayTime += buf.duration;
+  };
+  audioWs.onclose = () => {
+    document.getElementById('audioMicBadge').textContent = 'Menyambung ulang...';
+    setTimeout(initAudioWs, 2000);
+  };
+}
+
+function toggleWinSpeaker() {
+  winSpeakerOn = !winSpeakerOn;
+  if (winSpeakerOn) ensureAudioCtx();
+  const btn = document.getElementById('btnWinSpeaker');
+  btn.classList.toggle('btn-emerald', winSpeakerOn);
+  btn.textContent = winSpeakerOn ? '🔊 Speaker Aktif' : '🔊 Dengar di PC';
+}
+
+async function toggleWinMic() {
+  if (winMicOn) {
+    stopWinMic(true);
+    return;
+  }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    alert('Mic browser memerlukan localhost/HTTPS di beberapa browser. Gunakan HP sebagai Mic atau OBS Browser Source.');
+    return;
+  }
+  try {
+    ensureAudioCtx();
+    micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+    const src = audioCtx.createMediaStreamSource(micStream);
+    micProcessor = audioCtx.createScriptProcessor(1024, 1, 1);
+    const silentGain = audioCtx.createGain();
+    silentGain.gain.value = 0;
+    src.connect(micProcessor);
+    micProcessor.connect(silentGain);
+    silentGain.connect(audioCtx.destination);
+    if (audioWs && audioWs.readyState === 1) {
+      audioWs.send(JSON.stringify({ type: 'claim_mic' }));
+    }
+    winMicOn = true;
+    const btn = document.getElementById('btnWinMic');
+    btn.classList.add('btn-danger');
+    btn.textContent = '⏹ Stop Mic PC';
+    micProcessor.onaudioprocess = e => {
+      if (!winMicOn || !audioWs || audioWs.readyState !== 1) return;
+      const input = e.inputBuffer.getChannelData(0);
+      const pcm = new Int16Array(input.length);
+      for (let i = 0; i < input.length; i++) {
+        const s = Math.max(-1, Math.min(1, input[i]));
+        pcm[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+      }
+      audioWs.send(pcm.buffer);
+    };
+  } catch (e) {
+    alert('Tidak dapat mengakses mikrofon PC: ' + e.message);
+  }
+}
+
+function stopWinMic(sendRelease) {
+  winMicOn = false;
+  if (sendRelease && audioWs && audioWs.readyState === 1) {
+    audioWs.send(JSON.stringify({ type: 'release_mic' }));
+  }
+  if (micProcessor) { micProcessor.disconnect(); micProcessor = null; }
+  if (micStream) { micStream.getTracks().forEach(t => t.stop()); micStream = null; }
+  const btn = document.getElementById('btnWinMic');
+  btn.classList.remove('btn-danger');
+  btn.textContent = '🎤 Mic PC';
+}
+
+async function refreshAll() {
+  const ok = await loadInfo();
+  if (ok) {
+    await Promise.all([browse(currentFolderId, currentPath), loadClips()]);
+  }
+}
+
+refreshAll();
+initAudioWs();
+setInterval(() => { loadInfo(); loadClips(); }, 4000);
+</script>
+</body>
+</html>

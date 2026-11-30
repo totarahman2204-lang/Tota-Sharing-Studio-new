@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tota Sharing Studio — OBS Audio Receiver</title>
+<style>
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 14px; font-family: 'Segoe UI', system-ui, sans-serif;
+    background: transparent; color: #f8fafc;
+  }
+  .pill {
+    display: inline-flex; align-items: center; gap: 10px;
+    background: rgba(8, 12, 20, 0.86); border: 1px solid rgba(0, 212, 255, 0.35);
+    border-radius: 14px; padding: 10px 14px; backdrop-filter: blur(8px);
+  }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #64748b; }
+  .dot.live { background: #10b981; box-shadow: 0 0 0 4px rgba(16,185,129,0.22); }
+  .meta { display: flex; flex-direction: column; line-height: 1.25; }
+  .title { font-size: 12px; font-weight: 700; letter-spacing: 0.02em; }
+  .sub { font-size: 11px; color: #94a3b8; }
+  .meter { width: 72px; height: 6px; border-radius: 99px; background: #1e293b; overflow: hidden; }
+  .fill { height: 100%; width: 0%; background: linear-gradient(90deg, #00d4ff, #10b981); transition: width 0.05s linear; }
+  body.clean .pill { display: none; }
+</style>
+</head>
+<body>
+<div class="pill" id="badge">
+  <span class="dot" id="dot"></span>
+  <div class="meta">
+    <span class="title">Tota Audio Studio</span>
+    <span class="sub" id="statusText">Menghubungkan...</span>
+  </div>
+  <div class="meter"><div class="fill" id="meterFill"></div></div>
+</div>
+
+<script>
+const params = new URLSearchParams(location.search);
+if (params.get('clean') === '1') document.body.classList.add('clean');
+
+let audioCtx = null;
+let nextPlayTime = 0;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume();
+}
+
+function connectWs() {
+  const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+  const ws = new WebSocket(`${proto}//${location.host}/ws/audio?name=OBS%20Studio`);
+  ws.binaryType = 'arraybuffer';
+
+  ws.onopen = () => {
+    document.getElementById('statusText').textContent = 'Terhubung • Menunggu Mic';
+    ensureAudio();
+  };
+
+  ws.onmessage = ev => {
+    if (typeof ev.data === 'string') {
+      try {
+        const msg = JSON.parse(ev.data);
+        if (msg.type === 'state') {
+          const dot = document.getElementById('dot');
+          if (msg.activeMicName) {
+            dot.classList.add('live');
+            document.getElementById('statusText').textContent = `Mic Aktif: ${msg.activeMicName}`;
+          } else {
+            dot.classList.remove('live');
+            document.getElementById('statusText').textContent = 'Terhubung • Mic Idle';
+          }
+        }
+      } catch (_) {}
+      return;
+    }
+
+    ensureAudio();
+    const int16 = new Int16Array(ev.data);
+    const floats = new Float32Array(int16.length);
+    let sum = 0;
+    for (let i = 0; i < int16.length; i++) {
+      const f = int16[i] / 32768.0;
+      floats[i] = f;
+      sum += f * f;
+    }
+    const rms = Math.min(100, Math.round(Math.sqrt(sum / Math.max(1, int16.length)) * 280));
+    document.getElementById('meterFill').style.width = rms + '%';
+
+    const buf = audioCtx.createBuffer(1, floats.length, 48000);
+    buf.getChannelData(0).set(floats);
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+    src.connect(audioCtx.destination);
+
+    const now = audioCtx.currentTime;
+    if (nextPlayTime < now || nextPlayTime > now + 0.25) {
+      nextPlayTime = now + 0.03;
+    }
+    src.start(nextPlayTime);
+    nextPlayTime += buf.duration;
+  };
+
+  ws.onclose = () => {
+    document.getElementById('dot').classList.remove('live');
+    document.getElementById('statusText').textContent = 'Terputus • Menyambung ulang...';
+    setTimeout(connectWs, 1500);
+  };
+}
+
+document.addEventListener('click', ensureAudio, { once: true });
+connectWs();
+</script>
+</body>
+</html>
