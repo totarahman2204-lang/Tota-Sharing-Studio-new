@@ -7,13 +7,21 @@ on:
     branches: [ "main", "master" ]
   workflow_dispatch:
 
+env:
+  # =====================================================================
+  # [UBAH DI SINI] SESUAIKAN NAMA APLIKASI, ID PAKET, DAN NAMA FILE APK
+  # =====================================================================
+  APP_NAME: "Nama Aplikasi Saya"           # <-- Ganti nama aplikasi
+  PACKAGE_ID: "com.contoh.aplikasisaya"    # <-- Ganti ID paket (huruf kecil semua, tanpa spasi)
+  APK_OUTPUT_NAME: "Aplikasi-Saya-v1.0"    # <-- Ganti nama file APK hasil download (tanpa .apk)
+  # =====================================================================
+
+  ANDROID_HOME: /usr/local/lib/android/sdk
+  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+
 jobs:
   build:
     runs-on: ubuntu-latest
-
-    env:
-      ANDROID_HOME: /usr/local/lib/android/sdk
-      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
 
     steps:
       - name: Checkout repository
@@ -24,7 +32,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-          cache: gradle
+
+      - name: Setup Gradle (Fallback jika proyek belum punya gradlew)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
 
       - name: Ensure Android SDK & Accept Licenses
         run: |
@@ -34,8 +46,7 @@ jobs:
           elif [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
             SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           else
-            LATEST_BIN=$(find "$ANDROID_HOME/cmdline-tools" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
-            SDKMANAGER="$LATEST_BIN"
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
           fi
 
           if [ -n "$SDKMANAGER" ]; then
@@ -44,16 +55,57 @@ jobs:
             yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
           fi
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x ./gradlew
+      - name: Update Nama Aplikasi & ID Paket Otomatis
+        run: |
+          # Cari lokasi folder proyek Android (root atau subfolder)
+          SETTINGS_FILE=$(find . -maxdepth 3 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
+          if [ -n "$SETTINGS_FILE" ]; then
+            PROJECT_DIR=$(dirname "$SETTINGS_FILE")
+          else
+            APP_GRADLE=$(find . -maxdepth 3 \( -name "build.gradle" -o -name "build.gradle.kts" \) | head -n 1)
+            PROJECT_DIR=$(dirname "$APP_GRADLE")
+          fi
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+          # Ubah applicationId & namespace di build.gradle / build.gradle.kts
+          find "$PROJECT_DIR" -maxdepth 3 \( -name "build.gradle" -o -name "build.gradle.kts" \) | while read -r file; do
+            sed -i -E "s/(applicationId[[:space:]]*=*[[:space:]]*[\"'])[^\"']+([\"'])/\1${PACKAGE_ID}\2/g" "$file"
+            sed -i -E "s/(namespace[[:space:]]*=*[[:space:]]*[\"'])[^\"']+([\"'])/\1${PACKAGE_ID}\2/g" "$file"
+          done
+
+          # Ubah app_name di strings.xml jika ada
+          find "$PROJECT_DIR" -path "*/res/values*/strings.xml" | while read -r xml; do
+            sed -i -E "s|(<string name=\"app_name\">)[^<]*(</string>)|\1${APP_NAME}\2|g" "$xml"
+          done
+
+      - name: Siapkan Gradle Wrapper & Build Debug APK
+        working-directory: ${{ env.PROJECT_DIR }}
+        run: |
+          if [ ! -f "./gradlew" ]; then
+            echo "gradlew tidak ditemukan, membuat gradle wrapper otomatis..."
+            gradle wrapper --gradle-version 8.7
+          fi
+          chmod +x ./gradlew
+          ./gradlew assembleDebug --no-daemon --stacktrace
+
+      - name: Siapkan File APK Final
+        run: |
+          mkdir -p output_apk
+          FOUND_APK=$(find . -path "*/build/outputs/apk/debug/*.apk" -type f | head -n 1)
+          if [ -z "$FOUND_APK" ]; then
+            FOUND_APK=$(find . -name "*.apk" -type f | head -n 1)
+          fi
+
+          if [ -z "$FOUND_APK" ]; then
+            echo "File APK tidak ditemukan setelah build!"
+            exit 1
+          fi
+
+          cp "$FOUND_APK" "output_apk/${APK_OUTPUT_NAME}.apk"
+          echo "APK berhasil dibuat: output_apk/${APK_OUTPUT_NAME}.apk"
 
       - name: Upload APK Artifact
-        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: app-debug-apk
-          path: "**/*.apk"
-          if-no-files-found: ignore
+          name: ${{ env.APK_OUTPUT_NAME }}
+          path: output_apk/*.apk
