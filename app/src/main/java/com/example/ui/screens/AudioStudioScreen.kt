@@ -52,6 +52,7 @@ import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.MicOff
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Videocam
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -79,6 +80,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -93,6 +95,7 @@ import com.example.model.AudioConnectionMode
 import com.example.model.AudioStudioState
 import com.example.model.ServerRuntimeState
 import com.example.ui.components.StudioIconTile
+import com.example.ui.components.StudioStatusPill
 import com.example.ui.components.StudioVuMeterBar
 import com.example.ui.theme.JetBrainsMonoFamily
 import kotlinx.coroutines.delay
@@ -126,6 +129,7 @@ fun AudioStudioScreen(
 
   var showJoinDialog by remember { mutableStateOf(false) }
   var showObsDialog by remember { mutableStateOf(false) }
+  var showGainDialog by remember { mutableStateOf(false) }
   var showCameraRecorder by rememberSaveable { mutableStateOf(false) }
   val sharedPreviewView = remember { PreviewView(context) }
 
@@ -149,30 +153,30 @@ fun AudioStudioScreen(
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
-      modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
+      contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      // Mode selector: Hub Host vs Peer Client
+      // 1. Compact 2-Pill Host / Peer Mode Switcher
       item {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          StudioIconTile(
+          StudioStatusPill(
             icon = Icons.Rounded.Hub,
-            caption = "Host Hub",
+            label = "Host Hub",
             active = audioState.mode == AudioConnectionMode.HUB_HOST,
             accentColor = primary,
             onClick = onSwitchToHost,
             modifier = Modifier.weight(1f),
             tag = "audio_mode_host",
           )
-          StudioIconTile(
+          StudioStatusPill(
             icon = Icons.Rounded.Link,
-            caption =
+            label =
               if (audioState.mode == AudioConnectionMode.PEER_CLIENT && audioState.isPeerConnected)
-                "Terhubung"
+                "Peer Aktif"
               else "Gabung Peer",
             active = audioState.mode == AudioConnectionMode.PEER_CLIENT,
             accentColor = secondary,
@@ -183,20 +187,22 @@ fun AudioStudioScreen(
         }
       }
 
-      // Live Active Mic Floor Card + VU Meters
+      // 2. Clean Live Level Card
       item {
         Surface(
-          shape = MaterialTheme.shapes.large,
+          shape = RoundedCornerShape(24.dp),
           color = MaterialTheme.colorScheme.surface,
+          tonalElevation = 1.dp,
           border =
-            BorderStroke(
-              1.dp,
-              if (audioState.activeMicOwnerName != null) secondary.copy(alpha = 0.6f)
-              else MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-            ),
+            if (audioState.activeMicOwnerName != null)
+              BorderStroke(1.dp, secondary.copy(alpha = 0.5f))
+            else BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
@@ -209,7 +215,7 @@ fun AudioStudioScreen(
               ) {
                 Box(
                   modifier =
-                    Modifier.size(10.dp)
+                    Modifier.size(9.dp)
                       .clip(CircleShape)
                       .background(
                         if (audioState.activeMicOwnerName != null) secondary
@@ -219,7 +225,7 @@ fun AudioStudioScreen(
                 Text(
                   text =
                     audioState.activeMicOwnerName?.let { "Mic Aktif: $it" }
-                      ?: "Mic Idle • 1 Mic Eksklusif",
+                      ?: "Siap • 1 Mic Jernih Tanpa Storing",
                   fontSize = 13.sp,
                   fontWeight = FontWeight.SemiBold,
                   maxLines = 1,
@@ -227,124 +233,152 @@ fun AudioStudioScreen(
                 )
               }
               Text(
-                text = "${audioState.peers.size} perangkat",
+                text = "${audioState.peers.size} device",
                 fontFamily = JetBrainsMonoFamily,
                 fontSize = 11.sp,
                 color = primary,
               )
             }
 
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Text("Mic", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
-                StudioVuMeterBar(level = audioState.micLevel, color = secondary)
-              }
-              Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-              ) {
-                Text("Masuk", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(44.dp))
-                StudioVuMeterBar(level = audioState.incomingLevel, color = primary)
-              }
-            }
-
-            if (audioState.isAntiStoringGuardActive) {
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
               Text(
-                text = "Proteksi Anti-Storing & AEC aktif",
-                fontSize = 11.sp,
-                color = secondary,
-              )
-            } else if (!audioState.statusMessage.isNullOrBlank()) {
-              Text(
-                text = audioState.statusMessage,
+                "Mic",
                 fontSize = 11.sp,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(42.dp),
               )
+              StudioVuMeterBar(level = audioState.micLevel, color = secondary)
+            }
+
+            Row(
+              modifier = Modifier.fillMaxWidth(),
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                "Masuk",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.width(42.dp),
+              )
+              StudioVuMeterBar(level = audioState.incomingLevel, color = primary)
             }
           }
         }
       }
 
-      // 5-Icon Audio & Camera Studio Console Deck
+      // 3. Spacious 2x2 Primary Controls Grid
+      item {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            StudioIconTile(
+              icon = if (audioState.isLocalMicOn) Icons.Rounded.Mic else Icons.Rounded.MicOff,
+              caption = if (audioState.isLocalMicOn) "Mic ON" else "Mic HP",
+              active = audioState.isLocalMicOn,
+              accentColor = secondary,
+              onClick = onToggleMicRequested,
+              modifier = Modifier.weight(1f),
+              tag = "audio_mic_toggle",
+            )
+            StudioIconTile(
+              icon =
+                if (audioState.isSpeakerMonitorOn) Icons.AutoMirrored.Rounded.VolumeUp
+                else Icons.AutoMirrored.Rounded.VolumeOff,
+              caption = if (audioState.isSpeakerMonitorOn) "Speaker ON" else "Dengar Audio",
+              active = audioState.isSpeakerMonitorOn,
+              accentColor = primary,
+              onClick = onToggleSpeaker,
+              modifier = Modifier.weight(1f),
+              tag = "audio_speaker_toggle",
+            )
+          }
+
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+          ) {
+            StudioIconTile(
+              icon =
+                if (audioState.isLocalCameraSharing) Icons.AutoMirrored.Rounded.StopScreenShare
+                else Icons.AutoMirrored.Rounded.ScreenShare,
+              caption = if (audioState.isLocalCameraSharing) "Kamera Live" else "Share Kamera",
+              active = audioState.isLocalCameraSharing,
+              accentColor = secondary,
+              onClick = {
+                if (audioState.isLocalCameraSharing) {
+                  onStopCameraShare()
+                } else {
+                  onOpenCameraRequested {
+                    onStartCameraShare(lifecycleOwner, sharedPreviewView)
+                  }
+                }
+              },
+              modifier = Modifier.weight(1f),
+              tag = "camera_share_toggle",
+            )
+            StudioIconTile(
+              icon = Icons.Rounded.Videocam,
+              caption = "Rekam Video",
+              active = showCameraRecorder,
+              accentColor = MaterialTheme.colorScheme.tertiary,
+              onClick = {
+                if (audioState.isLocalCameraSharing) onStopCameraShare()
+                onOpenCameraRequested { showCameraRecorder = true }
+              },
+              modifier = Modifier.weight(1f),
+              tag = "audio_camera_button",
+            )
+          }
+        }
+      }
+
+      // 4. Clean 2-Pill Utility Strip (OBS Desktop & Volume/Anti-Storing)
       item {
         Row(
           modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          StudioIconTile(
-            icon = if (audioState.isLocalMicOn) Icons.Rounded.Mic else Icons.Rounded.MicOff,
-            caption = if (audioState.isLocalMicOn) "Mic ON" else "Mic",
-            active = audioState.isLocalMicOn,
-            accentColor = secondary,
-            onClick = onToggleMicRequested,
-            modifier = Modifier.weight(1f),
-            tag = "audio_mic_toggle",
-          )
-          StudioIconTile(
-            icon = if (audioState.isSpeakerMonitorOn) Icons.AutoMirrored.Rounded.VolumeUp else Icons.AutoMirrored.Rounded.VolumeOff,
-            caption = if (audioState.isSpeakerMonitorOn) "Speaker" else "Monitor",
-            active = audioState.isSpeakerMonitorOn,
-            accentColor = primary,
-            onClick = onToggleSpeaker,
-            modifier = Modifier.weight(1f),
-            tag = "audio_speaker_toggle",
-          )
-          StudioIconTile(
-            icon = if (audioState.isLocalCameraSharing) Icons.AutoMirrored.Rounded.StopScreenShare else Icons.AutoMirrored.Rounded.ScreenShare,
-            caption = if (audioState.isLocalCameraSharing) "Cam Live" else "Share Cam",
-            active = audioState.isLocalCameraSharing,
-            accentColor = secondary,
-            onClick = {
-              if (audioState.isLocalCameraSharing) {
-                onStopCameraShare()
-              } else {
-                onOpenCameraRequested {
-                  onStartCameraShare(lifecycleOwner, sharedPreviewView)
-                }
-              }
-            },
-            modifier = Modifier.weight(1f),
-            tag = "camera_share_toggle",
-          )
-          StudioIconTile(
-            icon = Icons.Rounded.Videocam,
-            caption = "Rekam",
-            active = showCameraRecorder,
-            accentColor = MaterialTheme.colorScheme.tertiary,
-            onClick = {
-              if (audioState.isLocalCameraSharing) onStopCameraShare()
-              onOpenCameraRequested { showCameraRecorder = true }
-            },
-            modifier = Modifier.weight(1f),
-            tag = "audio_camera_button",
-          )
-          StudioIconTile(
+          StudioStatusPill(
             icon = Icons.Rounded.CastConnected,
-            caption = "OBS/PC",
+            label = "OBS / Desktop",
             active = showObsDialog,
             accentColor = primary,
             onClick = { showObsDialog = true },
             modifier = Modifier.weight(1f),
             tag = "audio_obs_button",
           )
+          StudioStatusPill(
+            icon = Icons.Rounded.Tune,
+            label = "Level Mic/Speaker",
+            active = showGainDialog,
+            accentColor = secondary,
+            onClick = { showGainDialog = true },
+            modifier = Modifier.weight(1f),
+            tag = "audio_gain_button",
+          )
         }
       }
 
-      // Live Camera Feed Card (either Phone sharing out OR incoming Web/PC/Peer camera)
+      // 5. Live Bidirectional Camera Feed (shown only when active)
       if (audioState.isLocalCameraSharing || remoteCameraBitmap != null) {
         item {
           Surface(
-            shape = MaterialTheme.shapes.large,
+            shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, secondary.copy(alpha = 0.55f)),
+            border = BorderStroke(1.dp, secondary.copy(alpha = 0.5f)),
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+              modifier = Modifier.padding(14.dp),
+              verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
               Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -352,9 +386,9 @@ fun AudioStudioScreen(
               ) {
                 Text(
                   text =
-                    if (audioState.isLocalCameraSharing) "Kamera HP Live (Web / OBS / Peer)"
-                    else "Kamera Masuk: ${audioState.activeCameraOwnerName ?: "Perangkat Jarak Jauh"}",
-                  fontSize = 12.sp,
+                    if (audioState.isLocalCameraSharing) "Kamera HP Live"
+                    else "Kamera: ${audioState.activeCameraOwnerName ?: "Perangkat"}",
+                  fontSize = 13.sp,
                   fontWeight = FontWeight.SemiBold,
                   color = secondary,
                   maxLines = 1,
@@ -391,7 +425,7 @@ fun AudioStudioScreen(
                 modifier =
                   Modifier.fillMaxWidth()
                     .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(14.dp))
                     .background(Color.Black),
                 contentAlignment = Alignment.Center,
               ) {
@@ -414,75 +448,16 @@ fun AudioStudioScreen(
         }
       }
 
-      // Anti-storing Safe Gain Sliders (compact)
-      item {
-        Surface(
-          shape = MaterialTheme.shapes.medium,
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Text("Gain Mic", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp))
-              Slider(
-                value = audioState.micGain,
-                onValueChange = onMicGainChange,
-                valueRange = 0.3f..1.8f,
-                modifier = Modifier.weight(1f),
-              )
-              Text(
-                text = String.format(Locale.US, "%.1fx", audioState.micGain),
-                fontFamily = JetBrainsMonoFamily,
-                fontSize = 11.sp,
-                modifier = Modifier.width(36.dp),
-              )
-            }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-              Text("Speaker", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.width(72.dp))
-              Slider(
-                value = audioState.speakerGain,
-                onValueChange = onSpeakerGainChange,
-                valueRange = 0.2f..1.6f,
-                modifier = Modifier.weight(1f),
-              )
-              Text(
-                text = String.format(Locale.US, "%.1fx", audioState.speakerGain),
-                fontFamily = JetBrainsMonoFamily,
-                fontSize = 11.sp,
-                modifier = Modifier.width(36.dp),
-              )
-            }
-          }
-        }
-      }
-
-      // Connected Devices List (>1 device)
-      item {
-        Text(
-          text = "Perangkat Terhubung (${audioState.peers.size})",
-          fontSize = 11.sp,
-          fontWeight = FontWeight.SemiBold,
-          color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-
-      if (audioState.peers.isEmpty()) {
+      // 6. Connected Peers (shown cleanly if > 0, subtle line if empty)
+      if (audioState.peers.isNotEmpty()) {
         item {
-          Surface(
-            shape = RoundedCornerShape(14.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-            modifier = Modifier.fillMaxWidth(),
-          ) {
-            Text(
-              text = "Aktifkan Server di Studio atau Gabung Peer via IP untuk menghubungkan multi-perangkat.",
-              fontSize = 12.sp,
-              color = MaterialTheme.colorScheme.onSurfaceVariant,
-              modifier = Modifier.padding(14.dp),
-            )
-          }
+          Text(
+            text = "Terhubung (${audioState.peers.size})",
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
         }
-      } else {
         items(audioState.peers, key = { it.id }) { peer ->
           Surface(
             shape = RoundedCornerShape(14.dp),
@@ -490,8 +465,8 @@ fun AudioStudioScreen(
             border =
               BorderStroke(
                 1.dp,
-                if (peer.isMicActive) secondary.copy(alpha = 0.7f)
-                else MaterialTheme.colorScheme.outline.copy(alpha = 0.45f),
+                if (peer.isMicActive) secondary.copy(alpha = 0.6f)
+                else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
               ),
             modifier = Modifier.fillMaxWidth(),
           ) {
@@ -504,17 +479,18 @@ fun AudioStudioScreen(
                 imageVector = if (peer.isMicActive) Icons.Rounded.Mic else Icons.Rounded.Devices,
                 contentDescription = null,
                 tint = if (peer.isMicActive) secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(18.dp),
               )
               Column(modifier = Modifier.weight(1f)) {
                 Text(
                   text = peer.name,
-                  style = MaterialTheme.typography.titleMedium,
+                  fontSize = 13.sp,
+                  fontWeight = FontWeight.SemiBold,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                  text = if (peer.isMicActive) "Sedang mengirim audio" else "Siap menerima audio",
+                  text = if (peer.isMicActive) "Mengirim suara" else "Mendengar / Terhubung",
                   fontSize = 11.sp,
                   color = if (peer.isMicActive) secondary else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -524,7 +500,7 @@ fun AudioStudioScreen(
         }
       }
 
-      item { Spacer(modifier = Modifier.height(8.dp)) }
+      item { Spacer(modifier = Modifier.height(6.dp)) }
     }
   }
 
@@ -547,6 +523,15 @@ fun AudioStudioScreen(
     )
   }
 
+  if (showGainDialog) {
+    AudioGainDialog(
+      audioState = audioState,
+      onMicGainChange = onMicGainChange,
+      onSpeakerGainChange = onSpeakerGainChange,
+      onDismiss = { showGainDialog = false },
+    )
+  }
+
   if (showCameraRecorder) {
     StudioCameraRecorderDialog(
       audioState = audioState,
@@ -557,6 +542,67 @@ fun AudioStudioScreen(
       onCancelVideo = onCancelVideo,
     )
   }
+}
+
+@Composable
+private fun AudioGainDialog(
+  audioState: AudioStudioState,
+  onMicGainChange: (Float) -> Unit,
+  onSpeakerGainChange: (Float) -> Unit,
+  onDismiss: () -> Unit,
+) {
+  AlertDialog(
+    onDismissRequest = onDismiss,
+    title = { Text("Level & Anti-Storing") },
+    text = {
+      Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text(
+          text = "Atur daya serap mic dan speaker agar suara tetap jernih tanpa storing.",
+          fontSize = 12.sp,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Column {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text("Daya Serap Mic", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(
+              text = String.format(Locale.US, "%.1fx", audioState.micGain),
+              fontFamily = JetBrainsMonoFamily,
+              fontSize = 12.sp,
+              color = MaterialTheme.colorScheme.secondary,
+            )
+          }
+          Slider(
+            value = audioState.micGain,
+            onValueChange = onMicGainChange,
+            valueRange = 0.3f..1.8f,
+          )
+        }
+        Column {
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text("Volume Speaker", fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            Text(
+              text = String.format(Locale.US, "%.1fx", audioState.speakerGain),
+              fontFamily = JetBrainsMonoFamily,
+              fontSize = 12.sp,
+              color = MaterialTheme.colorScheme.primary,
+            )
+          }
+          Slider(
+            value = audioState.speakerGain,
+            onValueChange = onSpeakerGainChange,
+            valueRange = 0.2f..1.6f,
+          )
+        }
+      }
+    },
+    confirmButton = { TextButton(onClick = onDismiss) { Text("Selesai") } },
+  )
 }
 
 @Composable
@@ -610,32 +656,32 @@ private fun ObsStudioDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("OBS Studio & Desktop Source") },
+    title = { Text("Link OBS & Desktop") },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ObsCopyRow(
-          title = "Audio — OBS Browser Source",
+          title = "Audio • Browser Source",
           url = obsAudioUrl,
           enabled = baseUrl != null,
           accent = MaterialTheme.colorScheme.primary,
           onCopy = { onCopy("OBS Audio Browser", obsAudioUrl) },
         )
         ObsCopyRow(
-          title = "Audio — OBS Media (WAV)",
+          title = "Audio • Media / VLC (WAV)",
           url = obsWavUrl,
           enabled = baseUrl != null,
           accent = MaterialTheme.colorScheme.secondary,
           onCopy = { onCopy("OBS WAV Stream", obsWavUrl) },
         )
         ObsCopyRow(
-          title = "Kamera — OBS Browser Source",
+          title = "Kamera • Browser Source",
           url = obsCamBrowserUrl,
           enabled = baseUrl != null,
           accent = MaterialTheme.colorScheme.primary,
           onCopy = { onCopy("OBS Kamera Browser", obsCamBrowserUrl) },
         )
         ObsCopyRow(
-          title = "Kamera — OBS Media / VLC (MJPEG)",
+          title = "Kamera • Media / VLC (MJPEG)",
           url = obsCamMjpegUrl,
           enabled = baseUrl != null,
           accent = MaterialTheme.colorScheme.secondary,
@@ -696,7 +742,6 @@ private fun StudioCameraRecorderDialog(
   var useFrontCamera by remember { mutableStateOf(false) }
   var videoCapture by remember { mutableStateOf<VideoCapture<Recorder>?>(null) }
   var activeRecording by remember { mutableStateOf<Recording?>(null) }
-  var currentTempVideo by remember { mutableStateOf<File?>(null) }
   var isRecording by remember { mutableStateOf(false) }
   var cancelRequested by remember { mutableStateOf(false) }
   var elapsedSec by remember { mutableStateOf(0L) }
@@ -740,7 +785,6 @@ private fun StudioCameraRecorderDialog(
         modifier = Modifier.fillMaxSize(),
       )
 
-      // Top status overlay
       Row(
         modifier =
           Modifier.fillMaxWidth()
@@ -806,7 +850,6 @@ private fun StudioCameraRecorderDialog(
         }
       }
 
-      // Bottom camera controls
       Column(
         modifier =
           Modifier.align(Alignment.BottomCenter)
@@ -839,7 +882,6 @@ private fun StudioCameraRecorderDialog(
             val vc = videoCapture ?: return@Surface
             if (!isRecording) {
               val tempVideo = File(context.cacheDir, "tota_cam_${System.currentTimeMillis()}.mp4")
-              currentTempVideo = tempVideo
               cancelRequested = false
               val outputOpts = FileOutputOptions.Builder(tempVideo).build()
               activeRecording =

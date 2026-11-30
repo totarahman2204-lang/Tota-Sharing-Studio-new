@@ -1,6 +1,12 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -9,6 +15,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,22 +27,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.ArrowDownward
-import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Casino
 import androidx.compose.material.icons.rounded.ContentCopy
-import androidx.compose.material.icons.rounded.Devices
-import androidx.compose.material.icons.rounded.FolderShared
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.SettingsEthernet
 import androidx.compose.material.icons.rounded.Share
-import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material.icons.rounded.WifiOff
 import androidx.compose.material.icons.rounded.WifiTethering
@@ -52,6 +53,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -61,6 +63,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.testTag
@@ -68,12 +72,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import com.example.model.DeviceConnectionStatus
 import com.example.model.ServerConfig
 import com.example.model.ServerRuntimeState
@@ -82,7 +80,7 @@ import com.example.model.TransferRecord
 import com.example.model.TransferStatus
 import com.example.network.NetworkUtils
 import com.example.ui.components.StudioIconTile
-import com.example.ui.components.StudioMetricChip
+import com.example.ui.components.StudioStatusPill
 import com.example.ui.theme.JetBrainsMonoFamily
 
 @Composable
@@ -92,7 +90,7 @@ fun StudioDashboardScreen(
   connectionStatus: DeviceConnectionStatus,
   awaitingConnection: Boolean,
   showConnectionSetupDialog: Boolean,
-  connectedAudioPeersCount: Int,
+  saveLocationLabel: String,
   transfers: List<TransferRecord>,
   onToggleServer: () -> Unit,
   onRefreshNetwork: () -> Unit,
@@ -100,7 +98,6 @@ fun StudioDashboardScreen(
   onEnableHotspot: () -> Unit,
   onStopHotspot: () -> Unit,
   onOpenHotspotSettings: () -> Unit,
-  onOpenConnectionSetup: () -> Unit,
   onDismissConnectionSetup: () -> Unit,
   onCopyUrl: (String) -> Unit,
   onShareUrl: (String) -> Unit,
@@ -113,6 +110,7 @@ fun StudioDashboardScreen(
   var selectedEndpointIdx by remember(runtimeState.endpoints) { mutableIntStateOf(0) }
   var showQrDialog by remember { mutableStateOf(false) }
   var showPortDialog by remember { mutableStateOf(false) }
+  var showPinDialog by remember { mutableStateOf(false) }
 
   val activeEndpoint =
     runtimeState.endpoints.getOrNull(selectedEndpointIdx) ?: runtimeState.primaryEndpoint
@@ -136,7 +134,7 @@ fun StudioDashboardScreen(
       targetValue = 1f,
       animationSpec =
         infiniteRepeatable(
-          animation = tween(1800, easing = LinearEasing),
+          animation = tween(2000, easing = LinearEasing),
           repeatMode = RepeatMode.Restart,
         ),
       label = "pulse",
@@ -144,24 +142,22 @@ fun StudioDashboardScreen(
 
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
-      modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      modifier = Modifier.widthIn(max = 640.dp).fillMaxSize(),
+      contentPadding = PaddingValues(horizontal = 20.dp, vertical = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
-      // Wi-Fi & Hotspot Connection Reader & Controller Strip
+      // 1. Minimal Connection Pill Row (Wi-Fi / Hotspot)
       item {
         Row(
           modifier = Modifier.fillMaxWidth(),
           horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-          StudioIconTile(
-            icon = if (connectionStatus.isWifiConnected || connectionStatus.isWifiEnabled) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-            caption =
-              when {
-                connectionStatus.isWifiConnected -> "Wi-Fi"
-                connectionStatus.isWifiEnabled -> "Wi-Fi Siap"
-                else -> "Wi-Fi Mati"
-              },
+          StudioStatusPill(
+            icon =
+              if (connectionStatus.isWifiConnected || connectionStatus.isWifiEnabled)
+                Icons.Rounded.Wifi
+              else Icons.Rounded.WifiOff,
+            label = if (connectionStatus.isWifiConnected) "Wi-Fi Aktif" else "Wi-Fi",
             active = connectionStatus.isWifiConnected,
             accentColor = primary,
             onClick = {
@@ -170,13 +166,15 @@ fun StudioDashboardScreen(
             modifier = Modifier.weight(1f),
             tag = "wifi_connection_tile",
           )
-          StudioIconTile(
-            icon = if (connectionStatus.isHotspotEnabled) Icons.Rounded.WifiTethering else Icons.Rounded.WifiTetheringOff,
-            caption =
+          StudioStatusPill(
+            icon =
+              if (connectionStatus.isHotspotEnabled) Icons.Rounded.WifiTethering
+              else Icons.Rounded.WifiTetheringOff,
+            label =
               when {
                 connectionStatus.isStartingHotspot -> "Menyalakan..."
-                connectionStatus.isHotspotEnabled -> "Hotspot"
-                else -> "Hotspot Mati"
+                connectionStatus.isHotspotEnabled -> "Hotspot Aktif"
+                else -> "Hotspot"
               },
             active = connectionStatus.isHotspotEnabled,
             accentColor = secondary,
@@ -187,80 +185,86 @@ fun StudioDashboardScreen(
             modifier = Modifier.weight(1f),
             tag = "hotspot_connection_tile",
           )
-          StudioIconTile(
-            icon = Icons.Rounded.Settings,
-            caption = "Atur Koneksi",
-            onClick = onOpenConnectionSetup,
-            modifier = Modifier.weight(1f),
-            tag = "connection_setup_tile",
-          )
         }
       }
 
-      // Minimal Icon-First Power Hub
+      // 2. Editorial Hero Power Surface with Soft Atmospheric Halo
       item {
         Surface(
-          shape = MaterialTheme.shapes.large,
+          shape = RoundedCornerShape(28.dp),
           color = MaterialTheme.colorScheme.surface,
-          border =
-            BorderStroke(
-              1.dp,
-              if (canShowLocalhostAddress) secondary.copy(alpha = 0.55f)
-              else MaterialTheme.colorScheme.outline.copy(alpha = 0.6f),
-            ),
+          tonalElevation = 1.dp,
+          border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
           modifier = Modifier.fillMaxWidth(),
         ) {
           Column(
-            modifier = Modifier.fillMaxWidth().padding(20.dp),
+            modifier =
+              Modifier.fillMaxWidth()
+                .drawBehind {
+                  if (canShowLocalhostAddress) {
+                    drawCircle(
+                      brush =
+                        Brush.radialGradient(
+                          colors = listOf(secondary.copy(alpha = 0.14f), Color.Transparent)
+                        ),
+                      radius = size.maxDimension * 0.65f,
+                    )
+                  }
+                }
+                .padding(horizontal = 22.dp, vertical = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
           ) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-              ) {
-                Icon(
-                  imageVector =
-                    if (activeEndpoint?.isHotspot == true) Icons.Rounded.WifiTethering
-                    else Icons.Rounded.Wifi,
-                  contentDescription = "Jaringan",
-                  tint = if (canShowLocalhostAddress) secondary else MaterialTheme.colorScheme.onSurfaceVariant,
-                  modifier = Modifier.size(16.dp),
+              Column {
+                Text(
+                  text =
+                    when {
+                      canShowLocalhostAddress -> "${activeEndpoint.label} Terhubung"
+                      awaitingConnection || (runtimeState.isRunning && !hasReadyConnection) ->
+                        "Menunggu Koneksi..."
+                      hasReadyConnection -> "Siap Berbagi"
+                      else -> "Pilih Wi-Fi atau Hotspot"
+                    },
+                  style = MaterialTheme.typography.titleLarge,
+                  color =
+                    if (canShowLocalhostAddress) secondary
+                    else MaterialTheme.colorScheme.onSurface,
                 )
                 Text(
-                  text = activeEndpoint?.label ?: "Wi-Fi / Hotspot",
+                  text =
+                    if (canShowLocalhostAddress) "Buka alamat di browser laptop / PC"
+                    else "Ketuk tombol daya di bawah untuk mulai",
                   fontSize = 12.sp,
-                  fontWeight = FontWeight.Medium,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
 
               IconButton(
                 onClick = onRefreshNetwork,
-                modifier = Modifier.size(36.dp).testTag("refresh_network_button"),
+                modifier = Modifier.minimumInteractiveComponentSize().testTag("refresh_network_button"),
               ) {
                 Icon(
                   Icons.Rounded.Refresh,
-                  contentDescription = "Segarkan IP",
+                  contentDescription = "Segarkan Jaringan",
                   tint = primary,
-                  modifier = Modifier.size(18.dp),
+                  modifier = Modifier.size(20.dp),
                 )
               }
             }
 
-            // Big Power Icon Button
-            Box(modifier = Modifier.size(104.dp), contentAlignment = Alignment.Center) {
+            // Concentric Minimal Power Core
+            Box(modifier = Modifier.size(124.dp), contentAlignment = Alignment.Center) {
               Canvas(modifier = Modifier.fillMaxSize()) {
                 if (canShowLocalhostAddress) {
                   drawCircle(
-                    color = secondary.copy(alpha = (1f - pulse) * 0.45f),
-                    radius = (size.minDimension / 2f) * (0.68f + 0.32f * pulse),
-                    style = Stroke(width = 3.dp.toPx()),
+                    color = secondary.copy(alpha = (1f - pulse) * 0.35f),
+                    radius = (size.minDimension / 2f) * (0.72f + 0.28f * pulse),
+                    style = Stroke(width = 2.dp.toPx()),
                   )
                 }
               }
@@ -268,24 +272,26 @@ fun StudioDashboardScreen(
                 onClick = onToggleServer,
                 shape = CircleShape,
                 color =
-                  if (runtimeState.isRunning) secondary.copy(alpha = 0.16f)
+                  if (runtimeState.isRunning) secondary
                   else primary.copy(alpha = 0.14f),
-                border =
-                  BorderStroke(
-                    2.dp,
-                    if (runtimeState.isRunning) secondary else primary,
-                  ),
-                modifier = Modifier.size(76.dp).testTag("toggle_server_button"),
+                tonalElevation = if (runtimeState.isRunning) 4.dp else 0.dp,
+                modifier = Modifier.size(88.dp).testTag("toggle_server_button"),
               ) {
                 Box(contentAlignment = Alignment.Center) {
                   if (connectionStatus.isStartingHotspot) {
-                    CircularProgressIndicator(modifier = Modifier.size(30.dp), strokeWidth = 2.5.dp)
+                    CircularProgressIndicator(
+                      modifier = Modifier.size(28.dp),
+                      strokeWidth = 2.5.dp,
+                      color = if (runtimeState.isRunning) Color.White else primary,
+                    )
                   } else {
                     Icon(
                       imageVector = Icons.Rounded.PowerSettingsNew,
                       contentDescription =
-                        if (runtimeState.isRunning) "Matikan Server" else "Aktifkan Server",
-                      tint = if (runtimeState.isRunning) secondary else primary,
+                        if (runtimeState.isRunning) "Matikan Studio" else "Aktifkan Studio",
+                      tint =
+                        if (runtimeState.isRunning) MaterialTheme.colorScheme.onSecondary
+                        else primary,
                       modifier = Modifier.size(34.dp),
                     )
                   }
@@ -293,27 +299,11 @@ fun StudioDashboardScreen(
               }
             }
 
-            Text(
-              text =
-                when {
-                  canShowLocalhostAddress -> "Host Lokal Aktif • Port ${runtimeState.port}"
-                  awaitingConnection || (runtimeState.isRunning && !hasReadyConnection) ->
-                    "Menunggu Wi-Fi atau Hotspot menyala..."
-                  hasReadyConnection -> "Siap (${activeEndpoint?.label ?: "Lokal"}) • Ketuk untuk aktifkan"
-                  else -> "Wi-Fi & Hotspot mati • Ketuk untuk menyalakan"
-                },
-              fontSize = 12.sp,
-              color =
-                if (canShowLocalhostAddress) secondary
-                else MaterialTheme.colorScheme.onSurfaceVariant,
-              fontWeight = FontWeight.Medium,
-            )
-
-            // Only reveal localhost/LAN URL AFTER Wi-Fi or Hotspot is turned ON and active!
+            // Active URL + Compact 1-Tap Actions
             AnimatedVisibility(visible = canShowLocalhostAddress) {
               Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(10.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
               ) {
                 if (runtimeState.endpoints.size > 1) {
                   val duplicateLabels =
@@ -321,61 +311,61 @@ fun StudioDashboardScreen(
                   Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     runtimeState.endpoints.forEachIndexed { idx, ep ->
                       val chipText =
-                        if ((duplicateLabels[ep.label] ?: 0) > 1) {
-                          "${ep.label} (${ep.ipAddress})"
-                        } else {
-                          ep.label
-                        }
+                        if ((duplicateLabels[ep.label] ?: 0) > 1) "${ep.label} (${ep.ipAddress})"
+                        else ep.label
                       FilterChip(
                         selected = idx == selectedEndpointIdx,
                         onClick = { selectedEndpointIdx = idx },
-                        leadingIcon = {
-                          Icon(
-                            imageVector =
-                              if (ep.isHotspot) Icons.Rounded.WifiTethering
-                              else Icons.Rounded.Wifi,
-                            contentDescription = null,
-                            modifier = Modifier.size(16.dp),
-                          )
-                        },
-                        label = { Text(chipText, fontSize = 12.sp, fontWeight = FontWeight.Medium) },
+                        label = { Text(chipText, fontSize = 11.sp) },
                       )
                     }
                   }
                 }
 
                 Surface(
-                  color = MaterialTheme.colorScheme.surfaceVariant,
-                  shape = RoundedCornerShape(12.dp),
-                  modifier = Modifier.fillMaxWidth(),
+                  color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+                  shape = RoundedCornerShape(16.dp),
+                  onClick = { activeUrl?.let(onCopyUrl) },
+                  modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
                 ) {
-                  Text(
-                    text = activeUrl ?: "",
-                    fontFamily = JetBrainsMonoFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 15.sp,
-                    color = primary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier =
-                      Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                        .testTag("server_url_text"),
-                  )
+                  Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                  ) {
+                    Text(
+                      text = activeUrl ?: "",
+                      fontFamily = JetBrainsMonoFamily,
+                      fontWeight = FontWeight.Bold,
+                      fontSize = 15.sp,
+                      color = primary,
+                      maxLines = 1,
+                      overflow = TextOverflow.Ellipsis,
+                      modifier = Modifier.weight(1f).testTag("server_url_text"),
+                    )
+                    Icon(
+                      Icons.Rounded.ContentCopy,
+                      contentDescription = "Salin",
+                      tint = primary,
+                      modifier = Modifier.size(18.dp),
+                    )
+                  }
                 }
 
-                // If app-managed Hotspot is active, show SSID & Password for Windows PC
                 if (connectionStatus.isLocalOnlyHotspotActive && !connectionStatus.localHotspotSsid.isNullOrBlank()) {
                   Surface(
-                    color = secondary.copy(alpha = 0.12f),
-                    shape = RoundedCornerShape(10.dp),
+                    color = secondary.copy(alpha = 0.1f),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier.fillMaxWidth(),
                   ) {
-                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                    Row(
+                      modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
+                      horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
                       Text(
-                        text = "Hotspot Wi-Fi: ${connectionStatus.localHotspotSsid}",
+                        text = "SSID: ${connectionStatus.localHotspotSsid}",
                         fontFamily = JetBrainsMonoFamily,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
                         color = secondary,
                       )
                       if (!connectionStatus.localHotspotPassphrase.isNullOrBlank()) {
@@ -390,31 +380,35 @@ fun StudioDashboardScreen(
                   }
                 }
 
-                // 3 Icon-First Actions with tiny labels
                 Row(
                   modifier = Modifier.fillMaxWidth(),
                   horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                  StudioIconTile(
+                  StudioStatusPill(
                     icon = Icons.Rounded.ContentCopy,
-                    caption = "Salin",
+                    label = "Salin",
+                    active = false,
+                    accentColor = primary,
                     onClick = { activeUrl?.let(onCopyUrl) },
                     modifier = Modifier.weight(1f),
                     tag = "copy_url_button",
                   )
-                  StudioIconTile(
+                  StudioStatusPill(
                     icon = Icons.Rounded.Share,
-                    caption = "Bagikan",
+                    label = "Bagikan",
+                    active = false,
+                    accentColor = primary,
                     onClick = { activeUrl?.let(onShareUrl) },
                     modifier = Modifier.weight(1f),
                     tag = "share_url_button",
                   )
-                  StudioIconTile(
+                  StudioStatusPill(
                     icon = Icons.Rounded.QrCode2,
-                    caption = "QR Code",
+                    label = "QR",
+                    active = showQrDialog,
+                    accentColor = primary,
                     onClick = { showQrDialog = true },
                     modifier = Modifier.weight(1f),
-                    active = showQrDialog,
                     tag = "qr_code_button",
                   )
                 }
@@ -427,7 +421,7 @@ fun StudioDashboardScreen(
       if (!runtimeState.errorMessage.isNullOrBlank()) {
         item {
           Surface(
-            shape = MaterialTheme.shapes.medium,
+            shape = RoundedCornerShape(16.dp),
             color = MaterialTheme.colorScheme.errorContainer,
             modifier = Modifier.fillMaxWidth(),
           ) {
@@ -435,50 +429,13 @@ fun StudioDashboardScreen(
               text = runtimeState.errorMessage,
               color = MaterialTheme.colorScheme.onErrorContainer,
               fontSize = 12.sp,
-              modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+              modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
           }
         }
       }
 
-      // 4-Tile Compact Icon Telemetry
-      item {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-          StudioMetricChip(
-            icon = Icons.Rounded.Speed,
-            value = NetworkUtils.formatSpeed(runtimeState.currentSpeedBytesPerSec),
-            caption = "Speed",
-            accent = secondary,
-            modifier = Modifier.weight(1f),
-          )
-          StudioMetricChip(
-            icon = Icons.Rounded.ArrowUpward,
-            value = NetworkUtils.formatBytes(runtimeState.totalBytesSent),
-            caption = "Kirim",
-            accent = primary,
-            modifier = Modifier.weight(1f),
-          )
-          StudioMetricChip(
-            icon = Icons.Rounded.ArrowDownward,
-            value = NetworkUtils.formatBytes(runtimeState.totalBytesReceived),
-            caption = "Terima",
-            accent = MaterialTheme.colorScheme.tertiary,
-            modifier = Modifier.weight(1f),
-          )
-          StudioMetricChip(
-            icon = Icons.Rounded.Devices,
-            value = "$connectedAudioPeersCount",
-            caption = "Audio Peer",
-            accent = primary,
-            modifier = Modifier.weight(1f),
-          )
-        }
-      }
-
-      // Quick Icon Dock for PIN, Port, Files
+      // 3. Minimal 3-Pill Quick Settings
       item {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -489,19 +446,10 @@ fun StudioDashboardScreen(
             caption = if (config.pinEnabled) "PIN ${config.pinCode}" else "PIN Mati",
             active = config.pinEnabled,
             accentColor = secondary,
-            onClick = { onTogglePin(!config.pinEnabled) },
+            onClick = { showPinDialog = true },
             modifier = Modifier.weight(1f),
             tag = "pin_toggle_switch",
           )
-          if (config.pinEnabled) {
-            StudioIconTile(
-              icon = Icons.Rounded.Casino,
-              caption = "Acak PIN",
-              onClick = onRegeneratePin,
-              modifier = Modifier.weight(1f),
-              tag = "regenerate_pin_button",
-            )
-          }
           StudioIconTile(
             icon = Icons.Rounded.SettingsEthernet,
             caption = "Port ${config.port}",
@@ -510,11 +458,34 @@ fun StudioDashboardScreen(
             tag = "change_port_button",
           )
           StudioIconTile(
-            icon = Icons.Rounded.FolderShared,
-            caption = "File HP",
+            icon = Icons.Rounded.FolderOpen,
+            caption = saveLocationLabel,
             onClick = onNavigateToFiles,
             modifier = Modifier.weight(1f),
           )
+        }
+      }
+
+      // Subtle Transfer Summary Line
+      if (runtimeState.totalBytesSent > 0L || runtimeState.totalBytesReceived > 0L || runtimeState.currentSpeedBytesPerSec > 0L) {
+        item {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Text(
+              text = "Kirim ${NetworkUtils.formatBytes(runtimeState.totalBytesSent)} • Terima ${NetworkUtils.formatBytes(runtimeState.totalBytesReceived)}",
+              fontFamily = JetBrainsMonoFamily,
+              fontSize = 11.sp,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+              text = NetworkUtils.formatSpeed(runtimeState.currentSpeedBytesPerSec),
+              fontFamily = JetBrainsMonoFamily,
+              fontSize = 11.sp,
+              color = secondary,
+            )
+          }
         }
       }
 
@@ -523,6 +494,8 @@ fun StudioDashboardScreen(
           ActiveTransferMiniCard(transfer = transfer)
         }
       }
+
+      item { Spacer(modifier = Modifier.height(6.dp)) }
     }
   }
 
@@ -536,21 +509,53 @@ fun StudioDashboardScreen(
     )
   }
 
+  if (showPinDialog) {
+    AlertDialog(
+      onDismissRequest = { showPinDialog = false },
+      title = { Text("Keamanan PIN Web") },
+      text = {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Text(
+            text =
+              if (config.pinEnabled) "PIN aktif: ${config.pinCode}. Browser harus memasukkan PIN ini."
+              else "PIN sedang mati. Perangkat di jaringan lokal bisa langsung membuka.",
+            fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          if (config.pinEnabled) {
+            TextButton(onClick = onRegeneratePin) { Text("Acak PIN Baru") }
+          }
+        }
+      },
+      confirmButton = {
+        Button(
+          onClick = {
+            onTogglePin(!config.pinEnabled)
+            showPinDialog = false
+          }
+        ) {
+          Text(if (config.pinEnabled) "Matikan PIN" else "Aktifkan PIN")
+        }
+      },
+      dismissButton = { TextButton(onClick = { showPinDialog = false }) { Text("Tutup") } },
+    )
+  }
+
   if (showQrDialog && qrBitmap != null && activeUrl != null) {
     AlertDialog(
       onDismissRequest = { showQrDialog = false },
-      title = { Text("QR Studio", style = MaterialTheme.typography.titleLarge) },
+      title = { Text("Scan dari Kamera / Browser") },
       text = {
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
-          verticalArrangement = Arrangement.spacedBy(10.dp),
+          verticalArrangement = Arrangement.spacedBy(12.dp),
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Surface(color = Color.White, shape = RoundedCornerShape(16.dp), modifier = Modifier.size(220.dp)) {
+          Surface(color = Color.White, shape = RoundedCornerShape(18.dp), modifier = Modifier.size(210.dp)) {
             Image(
               bitmap = qrBitmap,
               contentDescription = "QR $activeUrl",
-              modifier = Modifier.fillMaxSize().padding(12.dp),
+              modifier = Modifier.fillMaxSize().padding(14.dp),
             )
           }
           Text(
@@ -558,11 +563,6 @@ fun StudioDashboardScreen(
             fontFamily = JetBrainsMonoFamily,
             fontSize = 12.sp,
             color = primary,
-          )
-          Text(
-            text = "Scan dari perangkat lain / browser di Wi-Fi atau Hotspot yang sama",
-            fontSize = 11.sp,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
       },
@@ -592,12 +592,11 @@ private fun ConnectionSetupDialog(
 ) {
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Aktifkan Koneksi Lokal") },
+    title = { Text("Nyalakan Koneksi Lokal") },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(
-          text =
-            "Wi-Fi dan Hotspot saat ini tidak aktif. Nyalakan salah satu agar host lokal dan alamat Studio bisa dibuat:",
+          text = "Pilih Wi-Fi atau Hotspot agar laptop/HP lain bisa terhubung:",
           fontSize = 12.sp,
           color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -607,7 +606,7 @@ private fun ConnectionSetupDialog(
         ) {
           StudioIconTile(
             icon = Icons.Rounded.Wifi,
-            caption = if (connectionStatus.isWifiConnected) "Wi-Fi Aktif" else "Nyalakan Wi-Fi",
+            caption = "Wi-Fi",
             active = connectionStatus.isWifiConnected,
             accentColor = MaterialTheme.colorScheme.primary,
             onClick = onEnableWifi,
@@ -616,7 +615,7 @@ private fun ConnectionSetupDialog(
           )
           StudioIconTile(
             icon = Icons.Rounded.WifiTethering,
-            caption = if (connectionStatus.isHotspotEnabled) "Hotspot Aktif" else "Nyalakan Hotspot",
+            caption = "Hotspot",
             active = connectionStatus.isHotspotEnabled,
             accentColor = MaterialTheme.colorScheme.secondary,
             onClick = onEnableHotspot,
@@ -628,7 +627,7 @@ private fun ConnectionSetupDialog(
           onClick = onOpenHotspotSettings,
           modifier = Modifier.align(Alignment.End),
         ) {
-          Text("Buka Pengaturan Hotspot Sistem", fontSize = 12.sp)
+          Text("Pengaturan Hotspot", fontSize = 12.sp)
         }
       }
     },
@@ -640,12 +639,12 @@ private fun ConnectionSetupDialog(
 private fun ActiveTransferMiniCard(transfer: TransferRecord) {
   val isUpload = transfer.direction == TransferDirection.WINDOWS_TO_ANDROID
   Surface(
-    shape = MaterialTheme.shapes.medium,
+    shape = RoundedCornerShape(18.dp),
     color = MaterialTheme.colorScheme.surface,
-    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+    tonalElevation = 1.dp,
     modifier = Modifier.fillMaxWidth(),
   ) {
-    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
       Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -663,7 +662,7 @@ private fun ActiveTransferMiniCard(transfer: TransferRecord) {
             modifier = Modifier.size(16.dp),
           )
           Text(
-            text = "${if (isUpload) "PC→HP" else "HP→PC"} • ${transfer.fileName}",
+            text = "${if (isUpload) "Terima" else "Kirim"} • ${transfer.fileName}",
             fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
@@ -697,12 +696,12 @@ private fun PortConfigDialog(
 
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text("Port TCP") },
+    title = { Text("Port Server") },
     text = {
       OutlinedTextField(
         value = portText,
         onValueChange = { portText = it.filter { ch -> ch.isDigit() }.take(5) },
-        label = { Text("1024 - 65535") },
+        label = { Text("Port (1024 - 65535)") },
         singleLine = true,
         isError = !isValid,
       )

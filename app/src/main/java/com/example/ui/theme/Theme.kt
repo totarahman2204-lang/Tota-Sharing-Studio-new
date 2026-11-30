@@ -13,15 +13,15 @@ import androidx.compose.ui.unit.dp
 private val StudioDarkColorScheme =
   darkColorScheme(
     primary = ElectricCyan,
-    onPrimary = ObsidianBg,
+    onPrimary = Color(0xFF091526),
     primaryContainer = DeepCyan,
     onPrimaryContainer = IceCyan,
     secondary = EmeraldSignal,
-    onSecondary = Color(0xFF031A12),
+    onSecondary = Color(0xFF032016),
     secondaryContainer = EmeraldContainer,
     onSecondaryContainer = Color(0xFFA7F3D0),
     tertiary = AmberPulse,
-    onTertiary = Color(0xFF1F1200),
+    onTertiary = Color(0xFF231600),
     background = ObsidianBg,
     onBackground = SlateText,
     surface = StudioSurface,
@@ -38,11 +38,11 @@ private val StudioLightColorScheme =
     primary = CobaltCyan,
     onPrimary = Color.White,
     primaryContainer = LightCyanContainer,
-    onPrimaryContainer = Color(0xFF062C42),
+    onPrimaryContainer = Color(0xFF0A2463),
     secondary = DeepEmerald,
     onSecondary = Color.White,
     secondaryContainer = LightEmeraldContainer,
-    onSecondaryContainer = Color(0xFF033322),
+    onSecondaryContainer = Color(0xFF022C22),
     tertiary = AmberPulse,
     onTertiary = Color.White,
     background = IceBg,
@@ -51,16 +51,17 @@ private val StudioLightColorScheme =
     onSurface = DarkInk,
     surfaceVariant = SoftSlateSurface,
     onSurfaceVariant = MutedInk,
+    surfaceContainerHigh = SoftSlateSurface,
     outline = LightOutline,
     error = Color(0xFFDC2626),
   )
 
 private val StudioShapes =
   Shapes(
-    small = RoundedCornerShape(10.dp),
-    medium = RoundedCornerShape(16.dp),
-    large = RoundedCornerShape(22.dp),
-    extraLarge = RoundedCornerShape(28.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(32.dp),
   )
 
 @Composable

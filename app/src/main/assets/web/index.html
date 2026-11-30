@@ -6,223 +6,267 @@
 <title>Tota Sharing Studio — Web Portal</title>
 <style>
   :root {
-    --bg: #080c14;
-    --surface: #111827;
-    --surface-2: #182235;
-    --surface-3: #1f2b42;
-    --border: rgba(148, 163, 184, 0.16);
-    --text: #f1f5f9;
-    --muted: #94a3b8;
-    --cyan: #00d4ff;
-    --cyan-soft: rgba(0, 212, 255, 0.14);
-    --emerald: #10b981;
-    --emerald-soft: rgba(16, 185, 129, 0.15);
-    --amber: #f59e0b;
-    --danger: #ef4444;
+    --bg: #f6f7fb;
+    --surface: #ffffff;
+    --surface-2: #f1f4f9;
+    --surface-3: #e7ecf5;
+    --border: rgba(15, 23, 42, 0.09);
+    --text: #0f172a;
+    --muted: #64748b;
+    --primary: #2563eb;
+    --primary-soft: rgba(37, 99, 235, 0.11);
+    --emerald: #059669;
+    --emerald-soft: rgba(5, 150, 105, 0.12);
+    --amber: #d97706;
+    --danger: #dc2626;
+    --danger-soft: rgba(220, 38, 38, 0.1);
+    --shadow: 0 10px 30px rgba(15, 23, 42, 0.05);
     --mono: ui-monospace, 'Cascadia Code', 'JetBrains Mono', Consolas, monospace;
-    --sans: 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, Roboto, sans-serif;
-    --radius: 14px;
+    --sans: 'Inter', 'Segoe UI', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+  }
+  [data-theme="dark"] {
+    --bg: #0c0e12;
+    --surface: #151820;
+    --surface-2: #1d222d;
+    --surface-3: #262d3b;
+    --border: rgba(255, 255, 255, 0.08);
+    --text: #f3f4f6;
+    --muted: #9ca3af;
+    --primary: #60a5fa;
+    --primary-soft: rgba(96, 165, 250, 0.15);
+    --emerald: #34d399;
+    --emerald-soft: rgba(52, 211, 153, 0.14);
+    --amber: #fbbf24;
+    --danger: #f87171;
+    --danger-soft: rgba(248, 113, 113, 0.14);
+    --shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    background: radial-gradient(circle at 12% 0%, rgba(0,212,255,0.09), transparent 40%),
-                radial-gradient(circle at 88% 10%, rgba(16,185,129,0.08), transparent 36%),
-                var(--bg);
+    background: var(--bg);
     color: var(--text);
     font-family: var(--sans);
     min-height: 100vh;
+    transition: background 0.2s ease, color 0.2s ease;
   }
-  .app { max-width: 1320px; margin: 0 auto; padding: 20px; }
+  .app { max-width: 1180px; margin: 0 auto; padding: 20px 20px 32px; }
 
-  /* Header */
+  /* Minimal Editorial Topbar */
   .topbar {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
-    gap: 16px; padding: 16px 20px; background: rgba(17, 24, 39, 0.88);
-    border: 1px solid var(--border); border-radius: 18px;
-    backdrop-filter: blur(12px); margin-bottom: 18px;
+    gap: 14px; padding: 12px 18px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
   }
-  .brand { display: flex; align-items: center; gap: 14px; }
+  .brand { display: flex; align-items: center; gap: 12px; }
   .brand-badge {
-    width: 44px; height: 44px; border-radius: 12px;
-    background: linear-gradient(135deg, #00d4ff 0%, #10b981 100%);
-    display: grid; place-items: center; color: #06101c; font-weight: 800;
-    box-shadow: 0 8px 24px rgba(0, 212, 255, 0.24);
+    width: 38px; height: 38px; border-radius: 12px;
+    background: linear-gradient(135deg, var(--primary) 0%, var(--emerald) 100%);
+    display: grid; place-items: center; color: #ffffff; flex-shrink: 0;
   }
-  .brand h1 { margin: 0; font-size: 1.2rem; letter-spacing: -0.02em; }
-  .brand .sub { font-size: 0.82rem; color: var(--muted); display: flex; align-items: center; gap: 8px; margin-top: 2px; }
+  .brand h1 { margin: 0; font-size: 1.02rem; font-weight: 700; letter-spacing: -0.02em; }
+  .brand .sub {
+    font-size: 0.77rem; color: var(--muted);
+    display: flex; align-items: center; gap: 7px; margin-top: 2px;
+  }
   .dot {
     width: 8px; height: 8px; border-radius: 50%; background: var(--emerald);
-    box-shadow: 0 0 0 4px rgba(16,185,129,0.2); display: inline-block;
+    box-shadow: 0 0 0 3px var(--emerald-soft); display: inline-block;
   }
-  .stats-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .stat-pill {
-    padding: 8px 13px; border-radius: 11px; background: var(--surface-2);
-    border: 1px solid var(--border); font-size: 0.8rem;
-  }
-  .stat-pill span { color: var(--muted); margin-right: 6px; }
-  .stat-pill strong { font-family: var(--mono); color: var(--cyan); }
 
-  /* Main layout */
-  .grid-main {
-    display: grid;
-    grid-template-columns: 1.45fr 1fr;
-    gap: 18px;
-    align-items: start;
+  /* Segmented 3-Tab Pill */
+  .tabs {
+    display: inline-flex; gap: 4px; padding: 4px;
+    background: var(--surface-2); border-radius: 99px;
   }
-  @media (max-width: 980px) { .grid-main { grid-template-columns: 1fr; } }
+  .tab-btn {
+    border: none; background: transparent; color: var(--muted);
+    padding: 8px 16px; border-radius: 99px; font-size: 0.84rem; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
+    transition: all 0.16s ease;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active {
+    background: var(--surface);
+    color: var(--primary);
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.07);
+  }
+  .live-pill {
+    font-size: 0.67rem; padding: 2px 7px; border-radius: 99px; font-weight: 700;
+    background: var(--emerald-soft); color: var(--emerald); display: none;
+  }
+  .live-pill.on { display: inline-block; }
+
+  .top-actions { display: flex; align-items: center; gap: 8px; }
+  .stat-mini {
+    font-family: var(--mono); font-size: 0.75rem; color: var(--muted);
+    background: var(--surface-2); padding: 7px 12px; border-radius: 99px;
+  }
+  .stat-mini strong { color: var(--text); font-weight: 600; }
+
+  .tab-pane { display: none; }
+  .tab-pane.active { display: block; }
+
+  .grid-two { display: grid; grid-template-columns: 1.35fr 1fr; gap: 20px; align-items: start; }
+  .grid-even { display: grid; grid-template-columns: 1.25fr 1fr; gap: 20px; align-items: start; }
+  @media (max-width: 920px) {
+    .grid-two, .grid-even { grid-template-columns: 1fr; }
+    .topbar { justify-content: center; }
+  }
 
   .panel {
-    background: rgba(17, 24, 39, 0.92);
+    background: var(--surface);
     border: 1px solid var(--border);
-    border-radius: 18px;
-    padding: 18px;
-    box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    border-radius: 22px;
+    padding: 20px;
+    box-shadow: var(--shadow);
   }
   .panel-head {
     display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
     gap: 10px; margin-bottom: 14px;
   }
-  .panel-title { font-size: 1rem; font-weight: 700; display: flex; align-items: center; gap: 8px; margin: 0; }
+  .panel-title { font-size: 0.98rem; font-weight: 700; margin: 0; display: flex; align-items: center; gap: 8px; }
+  .panel-sub { font-size: 0.78rem; color: var(--muted); }
 
-  /* Buttons & Inputs */
+  /* Crisp Buttons & Inputs */
   .btn {
     border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
-    padding: 9px 14px; border-radius: 10px; font-size: 0.84rem; font-weight: 600;
-    cursor: pointer; display: inline-flex; align-items: center; gap: 7px;
-    transition: all 0.15s ease; text-decoration: none;
+    padding: 9px 14px; border-radius: 12px; font-size: 0.83rem; font-weight: 600;
+    cursor: pointer; display: inline-flex; align-items: center; gap: 6px;
+    transition: all 0.14s ease; text-decoration: none;
   }
-  .btn:hover { background: var(--surface-3); border-color: rgba(0,212,255,0.45); transform: translateY(-1px); }
-  .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
-  .btn-primary {
-    background: linear-gradient(135deg, #00d4ff 0%, #0ea5e9 100%);
-    color: #061320; border-color: transparent;
-  }
-  .btn-primary:hover { filter: brightness(1.08); border-color: transparent; }
-  .btn-emerald {
-    background: linear-gradient(135deg, #10b981 0%, #059669 100%);
-    color: #031911; border-color: transparent;
-  }
-  .btn-danger { background: rgba(239,68,68,0.14); color: #fca5a5; border-color: rgba(239,68,68,0.35); }
-  .btn-sm { padding: 6px 10px; font-size: 0.78rem; border-radius: 8px; }
+  .btn:hover { background: var(--surface-3); }
+  .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+  .btn-primary { background: var(--primary); color: #ffffff; border-color: transparent; }
+  .btn-primary:hover { filter: brightness(1.06); background: var(--primary); }
+  .btn-emerald { background: var(--emerald); color: #ffffff; border-color: transparent; }
+  .btn-emerald:hover { filter: brightness(1.06); background: var(--emerald); }
+  .btn-danger { background: var(--danger-soft); color: var(--danger); border-color: transparent; }
+  .btn-sm { padding: 6px 11px; font-size: 0.77rem; border-radius: 10px; }
 
   .input, .select {
     background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
-    padding: 9px 12px; border-radius: 10px; font-size: 0.86rem; outline: none;
+    padding: 9px 13px; border-radius: 12px; font-size: 0.85rem; outline: none;
   }
-  .input:focus, .select:focus { border-color: var(--cyan); }
+  .input:focus, .select:focus { border-color: var(--primary); }
 
-  /* Breadcrumb & toolbar */
-  .toolbar {
-    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
-    margin-bottom: 12px;
-  }
+  /* Explorer */
   .breadcrumbs {
     display: flex; flex-wrap: wrap; align-items: center; gap: 4px;
-    background: var(--surface-2); padding: 6px 10px; border-radius: 10px;
-    border: 1px solid var(--border); font-size: 0.82rem; flex: 1; min-width: 200px;
+    background: var(--surface-2); padding: 7px 12px; border-radius: 12px;
+    font-size: 0.81rem; margin-bottom: 12px;
   }
-  .crumb {
-    color: var(--cyan); cursor: pointer; padding: 3px 7px; border-radius: 6px; font-weight: 600;
-  }
-  .crumb:hover { background: var(--cyan-soft); }
+  .crumb { color: var(--primary); cursor: pointer; padding: 3px 8px; border-radius: 8px; font-weight: 600; }
+  .crumb:hover { background: var(--primary-soft); }
   .crumb-sep { color: var(--muted); }
+  .action-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px; }
 
-  .action-bar {
-    display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 12px;
-  }
-
-  /* File List */
-  .file-list { display: flex; flex-direction: column; gap: 6px; max-height: 580px; overflow-y: auto; padding-right: 4px; }
+  .file-list { display: flex; flex-direction: column; gap: 6px; max-height: 520px; overflow-y: auto; padding-right: 2px; }
   .file-row {
-    display: grid;
-    grid-template-columns: 28px 40px 1fr auto;
-    align-items: center; gap: 12px;
-    padding: 10px 12px; border-radius: 12px;
-    background: var(--surface-2); border: 1px solid transparent;
-    transition: 0.14s ease;
+    display: grid; grid-template-columns: 24px 40px 1fr auto; align-items: center; gap: 11px;
+    padding: 9px 12px; border-radius: 14px; background: var(--surface-2);
+    transition: background 0.14s ease;
   }
-  .file-row:hover { border-color: rgba(0,212,255,0.32); background: #1d293f; }
+  .file-row:hover { background: var(--surface-3); }
   .file-icon {
-    width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center;
-    background: rgba(0,212,255,0.12); color: var(--cyan); font-weight: 700; font-size: 0.72rem;
+    width: 40px; height: 40px; border-radius: 11px; display: grid; place-items: center;
+    background: var(--primary-soft); color: var(--primary); font-weight: 700; font-size: 0.72rem;
     overflow: hidden; flex-shrink: 0;
   }
-  .file-icon.dir { background: rgba(245, 158, 11, 0.14); color: var(--amber); }
+  .file-icon.dir { background: rgba(217, 119, 6, 0.13); color: var(--amber); }
   .file-icon img { width: 100%; height: 100%; object-fit: cover; }
   .file-meta { min-width: 0; cursor: pointer; }
-  .file-name { font-weight: 600; font-size: 0.9rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .file-sub { font-size: 0.76rem; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
+  .file-name { font-weight: 600; font-size: 0.89rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .file-sub { font-size: 0.75rem; color: var(--muted); font-family: var(--mono); margin-top: 2px; }
   .file-actions { display: flex; gap: 6px; align-items: center; }
 
   .empty-state {
-    text-align: center; padding: 38px 18px; color: var(--muted);
-    border: 1px dashed var(--border); border-radius: 14px; background: rgba(24,34,53,0.4);
+    text-align: center; padding: 38px 18px; color: var(--muted); font-size: 0.85rem;
+    border-radius: 16px; background: var(--surface-2);
   }
 
-  /* Upload Dropzone */
+  /* Dropzone */
   .dropzone {
-    border: 2px dashed rgba(0, 212, 255, 0.42);
-    background: linear-gradient(180deg, rgba(0,212,255,0.06), rgba(16,185,129,0.03));
-    border-radius: 16px; padding: 26px 18px; text-align: center;
-    transition: all 0.18s ease; cursor: pointer;
+    border: 2px dashed var(--border);
+    background: var(--surface-2);
+    border-radius: 18px; padding: 30px 18px; text-align: center; transition: 0.16s ease; cursor: pointer;
   }
-  .dropzone.dragover {
-    border-color: var(--emerald);
-    background: rgba(16, 185, 129, 0.14);
-    transform: scale(1.01);
-  }
-  .dropzone h3 { margin: 8px 0 4px; font-size: 1rem; }
-  .dropzone p { margin: 0 0 14px; font-size: 0.82rem; color: var(--muted); }
+  .dropzone.dragover { border-color: var(--emerald); background: var(--emerald-soft); }
+  .dropzone h3 { margin: 10px 0 4px; font-size: 0.96rem; }
+  .dropzone p { margin: 0 0 15px; font-size: 0.8rem; color: var(--muted); }
   .drop-buttons { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 
-  .queue-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; max-height: 290px; overflow-y: auto; }
-  .queue-item {
-    background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px;
-  }
-  .queue-top { display: flex; justify-content: space-between; gap: 8px; font-size: 0.83rem; font-weight: 600; }
+  .queue-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; max-height: 280px; overflow-y: auto; }
+  .queue-item { background: var(--surface-2); border-radius: 14px; padding: 11px 13px; }
+  .queue-top { display: flex; justify-content: space-between; gap: 8px; font-size: 0.82rem; font-weight: 600; }
   .queue-top .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .queue-top .speed { font-family: var(--mono); color: var(--emerald); flex-shrink: 0; }
-  .progress-track { height: 7px; border-radius: 99px; background: #0b1220; overflow: hidden; margin: 8px 0 6px; }
-  .progress-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--cyan), var(--emerald)); width: 0%; transition: width 0.1s linear; }
-  .queue-bottom { display: flex; justify-content: space-between; font-size: 0.74rem; color: var(--muted); font-family: var(--mono); }
+  .progress-track { height: 7px; border-radius: 99px; background: var(--surface-3); overflow: hidden; margin: 8px 0 6px; }
+  .progress-fill { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--primary), var(--emerald)); width: 0%; transition: width 0.1s linear; }
+  .queue-bottom { display: flex; justify-content: space-between; font-size: 0.73rem; color: var(--muted); font-family: var(--mono); }
 
-  /* Clip Drop */
-  .clip-box { margin-top: 18px; }
-  .clip-row { display: flex; gap: 8px; margin-bottom: 10px; }
-  .clip-list { display: flex; flex-direction: column; gap: 7px; max-height: 170px; overflow-y: auto; }
-  .clip-card {
-    background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px;
-    padding: 9px 11px; display: flex; justify-content: space-between; align-items: start; gap: 10px;
-    font-size: 0.84rem; word-break: break-word;
+  /* Camera & Audio Studio Stage */
+  .stage-box {
+    position: relative; background: #090c12;
+    border-radius: 16px; overflow: hidden; aspect-ratio: 16/9;
+    display: grid; place-items: center; margin-bottom: 12px;
+  }
+  .obs-box {
+    background: var(--surface-2);
+    border-radius: 14px; padding: 10px 13px; margin-top: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .obs-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.76rem; }
+  .obs-row span { color: var(--muted); white-space: nowrap; font-weight: 500; }
+  .obs-row code {
+    color: var(--primary); font-family: var(--mono); font-size: 0.75rem;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; text-align: right;
   }
 
-  /* Modals */
+  /* Clips Workspace */
+  .clip-wrap { max-width: 720px; margin: 0 auto; }
+  .clip-row { display: flex; gap: 10px; margin-bottom: 14px; }
+  .clip-list { display: flex; flex-direction: column; gap: 8px; }
+  .clip-card {
+    background: var(--surface-2); border-radius: 14px;
+    padding: 12px 15px; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+    font-size: 0.87rem; word-break: break-word;
+  }
+
+  /* Modals & Toast */
   .modal-backdrop {
-    position: fixed; inset: 0; background: rgba(5, 9, 16, 0.82); backdrop-filter: blur(8px);
+    position: fixed; inset: 0; background: rgba(10, 15, 25, 0.65); backdrop-filter: blur(8px);
     display: none; place-items: center; z-index: 100; padding: 18px;
   }
   .modal-backdrop.open { display: grid; }
   .modal {
-    background: var(--surface); border: 1px solid var(--border); border-radius: 18px;
-    max-width: 860px; width: 100%; max-height: 90vh; overflow: hidden;
-    display: flex; flex-direction: column;
+    background: var(--surface); border: 1px solid var(--border); border-radius: 22px;
+    max-width: 860px; width: 100%; max-height: 90vh; overflow: hidden; display: flex; flex-direction: column;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.25);
   }
   .modal-head {
     padding: 14px 18px; border-bottom: 1px solid var(--border);
     display: flex; justify-content: space-between; align-items: center;
   }
   .modal-body { padding: 18px; overflow: auto; text-align: center; }
-  .modal-body img, .modal-body video { max-width: 100%; max-height: 68vh; border-radius: 10px; }
-
-  .pin-card { max-width: 380px; width: 100%; padding: 26px; text-align: center; }
+  .modal-body img, .modal-body video { max-width: 100%; max-height: 68vh; border-radius: 12px; }
+  .pin-card { max-width: 380px; width: 100%; padding: 28px; text-align: center; }
   .pin-input {
     width: 100%; text-align: center; font-size: 1.7rem; letter-spacing: 0.45em;
     font-family: var(--mono); padding: 12px; margin: 14px 0;
   }
-
-  ::-webkit-scrollbar { width: 7px; height: 7px; }
-  ::-webkit-scrollbar-thumb { background: rgba(148,163,184,0.28); border-radius: 99px; }
+  .toast {
+    position: fixed; bottom: 22px; right: 22px; z-index: 150;
+    background: var(--text); color: var(--surface);
+    padding: 10px 18px; border-radius: 99px; font-size: 0.82rem; font-weight: 600;
+    opacity: 0; pointer-events: none; transform: translateY(8px); transition: 0.2s ease;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.2);
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
 </style>
 </head>
 <body>
@@ -230,72 +274,73 @@
   <header class="topbar">
     <div class="brand">
       <div class="brand-badge">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M7 17L17 7M17 7H9M17 7V15" />
-          <path d="M17 17L7 7" opacity="0.35"/>
-          <path d="M7 7v8M7 7h8" opacity="0.0"/>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <path d="M4 12l4-4m-4 4l4 4m12-4l-4-4m4 4l-4 4" />
         </svg>
       </div>
       <div>
         <h1>Tota Sharing Studio</h1>
-        <div class="sub"><span class="dot"></span> <span id="deviceLabel">Menghubungkan ke Android...</span></div>
+        <div class="sub"><span class="dot"></span><span id="deviceLabel">Menghubungkan...</span></div>
       </div>
     </div>
-    <div class="stats-row">
-      <div class="stat-pill"><span>HP → Windows</span><strong id="statSent">0 B</strong></div>
-      <div class="stat-pill"><span>Windows → HP</span><strong id="statRecv">0 B</strong></div>
-      <button class="btn btn-sm" onclick="refreshAll()">↻ Refresh</button>
+
+    <nav class="tabs" role="tablist">
+      <button class="tab-btn active" id="tabBtnFiles" onclick="switchTab('files')">File</button>
+      <button class="tab-btn" id="tabBtnMedia" onclick="switchTab('media')">
+        Kamera &amp; Audio <span class="live-pill" id="mediaLiveBadge">LIVE</span>
+      </button>
+      <button class="tab-btn" id="tabBtnText" onclick="switchTab('text')">Teks</button>
+    </nav>
+
+    <div class="top-actions">
+      <div class="stat-mini">↑ <strong id="statSent">0 B</strong> &nbsp;·&nbsp; ↓ <strong id="statRecv">0 B</strong></div>
+      <button class="btn btn-sm" id="themeBtn" onclick="toggleTheme()" title="Ganti Tema">🌙</button>
+      <button class="btn btn-sm" onclick="refreshAll()" title="Segarkan">↻</button>
     </div>
   </header>
 
-  <main class="grid-main">
-    <!-- Left: Phone File Explorer -->
-    <section class="panel">
-      <div class="panel-head">
-        <h2 class="panel-title">📁 Explorer File HP (Android → Windows)</h2>
-        <div style="display:flex; gap:8px; align-items:center;">
-          <input class="input" id="searchInput" placeholder="Cari file di folder ini..." style="width:190px;" oninput="renderList()" />
-        </div>
-      </div>
-
-      <div class="toolbar">
-        <div class="breadcrumbs" id="breadcrumbs"></div>
-      </div>
-
-      <div class="action-bar" id="explorerActions">
-        <label class="btn btn-sm" style="cursor:pointer;">
-          <input type="checkbox" id="selectAllBox" onchange="toggleSelectAll(this.checked)" /> Pilih Semua
-        </label>
-        <button class="btn btn-primary btn-sm" id="btnZipSelected" disabled onclick="downloadSelectedZip()">⬇ Unduh Terpilih (ZIP)</button>
-        <button class="btn btn-sm" id="btnNewFolder" style="display:none;" onclick="createNewFolder()">+ Folder Baru</button>
-      </div>
-
-      <div class="file-list" id="fileList">
-        <div class="empty-state">Memuat daftar file dari Android...</div>
-      </div>
-    </section>
-
-    <!-- Right: High-Speed Upload & Local Clip -->
-    <div style="display:flex; flex-direction:column; gap:18px;">
+  <!-- TAB 1: FILE -->
+  <section class="tab-pane active" id="paneFiles">
+    <div class="grid-two">
       <section class="panel">
         <div class="panel-head">
-          <h2 class="panel-title">⚡ Kirim ke HP (Windows → Android)</h2>
+          <h2 class="panel-title">File HP</h2>
+          <input class="input" id="searchInput" placeholder="Cari file..." style="width:190px;" oninput="renderList()" />
         </div>
 
-        <div style="margin-bottom:12px; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-          <label for="uploadTarget" style="font-size:0.82rem; color:var(--muted);">Simpan ke:</label>
-          <select class="select" id="uploadTarget" style="flex:1; min-width:180px;"></select>
+        <div class="breadcrumbs" id="breadcrumbs"></div>
+
+        <div class="action-bar">
+          <label class="btn btn-sm" style="cursor:pointer;">
+            <input type="checkbox" id="selectAllBox" onchange="toggleSelectAll(this.checked)" /> Pilih Semua
+          </label>
+          <button class="btn btn-primary btn-sm" id="btnZipSelected" disabled onclick="downloadSelectedZip()">Unduh ZIP</button>
+          <button class="btn btn-sm" id="btnNewFolder" style="display:none;" onclick="createNewFolder()">+ Folder</button>
+        </div>
+
+        <div class="file-list" id="fileList">
+          <div class="empty-state">Memuat daftar file...</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2 class="panel-title">Kirim File ke HP</h2>
+        </div>
+
+        <div style="margin-bottom:12px; display:flex; align-items:center; gap:8px;">
+          <label for="uploadTarget" style="font-size:0.81rem; color:var(--muted); white-space:nowrap;">Simpan ke:</label>
+          <select class="select" id="uploadTarget" style="flex:1;"></select>
         </div>
 
         <div class="dropzone" id="dropzone">
-          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="#00d4ff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="var(--primary)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
             <polyline points="17 8 12 3 7 8"/>
             <line x1="12" y1="3" x2="12" y2="15"/>
           </svg>
-          <h3>Tarik &amp; Lepas File atau Folder ke Sini</h3>
-          <p>Transfer langsung via TCP Wi-Fi lokal berkecepatan penuh tanpa batas ukuran.</p>
+          <h3>Tarik &amp; Lepas File atau Folder</h3>
+          <p>Transfer langsung via jaringan lokal berkecepatan penuh.</p>
           <div class="drop-buttons">
             <button class="btn btn-primary btn-sm" type="button" onclick="document.getElementById('filePicker').click()">Pilih File</button>
             <button class="btn btn-emerald btn-sm" type="button" onclick="document.getElementById('folderPicker').click()">Pilih Folder</button>
@@ -306,63 +351,108 @@
 
         <div class="queue-list" id="uploadQueue"></div>
       </section>
+    </div>
+  </section>
 
+  <!-- TAB 2: KAMERA & AUDIO -->
+  <section class="tab-pane" id="paneMedia">
+    <div class="grid-even">
       <section class="panel">
         <div class="panel-head">
-          <h2 class="panel-title">📷 Kamera Live (HP ↔ Web / OBS)</h2>
-          <span id="camBadge" style="font-size:0.76rem; color:var(--cyan);">Kamera Idle</span>
+          <h2 class="panel-title">Kamera Live</h2>
+          <span id="camBadge" class="panel-sub" style="color:var(--primary); font-weight:600;">Kamera Idle</span>
         </div>
-        <div style="position:relative; background:#05080f; border:1px solid var(--border); border-radius:12px; overflow:hidden; aspect-ratio:16/9; display:grid; place-items:center; margin-bottom:10px;">
+
+        <div class="stage-box">
           <img id="liveCamImg" alt="Live Kamera" style="width:100%; height:100%; object-fit:contain; display:none;" />
           <video id="localCamVideo" autoplay muted playsinline style="width:100%; height:100%; object-fit:cover; display:none; transform:scaleX(-1);"></video>
-          <div id="camIdleText" style="font-size:0.8rem; color:var(--muted); text-align:center; padding:12px;">
-            Ketuk <strong>Share Cam</strong> di HP atau <strong>Bagikan Kamera PC</strong> di sini.
+          <div id="camIdleText" style="font-size:0.82rem; color:#94a3b8; text-align:center; padding:16px;">
+            Ketuk <strong>Share Kamera</strong> di HP atau <strong>Kamera PC</strong> di bawah.
           </div>
         </div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:8px;">
-          <button class="btn btn-primary btn-sm" id="btnWebCam" onclick="toggleWebCam()">📹 Bagikan Kamera Web/PC</button>
+
+        <div style="display:flex; flex-wrap:wrap; gap:8px;">
+          <button class="btn btn-primary btn-sm" id="btnWebCam" onclick="toggleWebCam()">📹 Kamera PC</button>
           <button class="btn btn-sm" id="btnCycleCam" onclick="cycleWebCam()" style="display:none;">🔄 Ganti Webcam</button>
           <a class="btn btn-sm" href="/api/camera/snapshot.jpg" target="_blank">📸 Snapshot</a>
-          <a class="btn btn-sm" href="/obs-camera" target="_blank">📺 Buka OBS Kamera</a>
+          <a class="btn btn-sm" href="/obs-camera" target="_blank">📺 Preview OBS</a>
         </div>
-        <div style="font-size:0.74rem; color:var(--muted);">
-          OBS Browser Cam: <code id="obsCamUrl" style="color:var(--cyan);">/obs-camera</code>
-          &nbsp;|&nbsp; Desktop/OBS MJPEG: <code id="obsMjpegUrl" style="color:var(--emerald);">/api/camera/stream.mjpeg</code>
+
+        <div class="obs-box">
+          <div class="obs-row">
+            <span>OBS Browser</span>
+            <code id="obsCamUrl">/obs-camera</code>
+            <button class="btn btn-sm" onclick="copyText(document.getElementById('obsCamUrl').textContent)">Salin</button>
+          </div>
+          <div class="obs-row">
+            <span>Desktop MJPEG</span>
+            <code id="obsMjpegUrl">/api/camera/stream.mjpeg</code>
+            <button class="btn btn-sm" onclick="copyText(document.getElementById('obsMjpegUrl').textContent)">Salin</button>
+          </div>
         </div>
       </section>
 
       <section class="panel">
         <div class="panel-head">
-          <h2 class="panel-title">🎙 Audio P2P &amp; OBS Studio</h2>
-          <span id="audioMicBadge" style="font-size:0.76rem; color:var(--cyan);">Menghubungkan...</span>
+          <h2 class="panel-title">Audio Studio</h2>
+          <span id="audioMicBadge" class="panel-sub" style="color:var(--emerald); font-weight:600;">Menghubungkan...</span>
         </div>
-        <div style="display:flex; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
-          <button class="btn btn-sm" id="btnWinSpeaker" onclick="toggleWinSpeaker()">🔊 Dengar di PC</button>
-          <button class="btn btn-primary btn-sm" id="btnWinMic" onclick="toggleWinMic()">🎤 Mic PC</button>
-          <a class="btn btn-sm" href="/obs-audio" target="_blank">📺 Buka OBS Audio</a>
-        </div>
-        <div style="font-size:0.75rem; color:var(--muted); margin-bottom:6px;">
-          OBS Browser Audio: <code id="obsBrowserUrl" style="color:var(--cyan);">/obs-audio</code>
-          &nbsp;|&nbsp; OBS Media WAV: <code id="obsWavUrl" style="color:var(--emerald);">/api/audio/stream.wav</code>
-        </div>
-        <div class="progress-track" style="margin:6px 0 0;"><div class="progress-fill" id="winAudioMeter"></div></div>
-      </section>
 
-      <section class="panel clip-box">
-        <div class="panel-head">
-          <h2 class="panel-title">📋 Clip Teks / Link Lokal</h2>
-          <span style="font-size:0.76rem; color:var(--muted);">Instan HP ↔ Windows</span>
+        <p class="panel-sub" style="margin:0 0 14px;">
+          Audio sinkron tanpa delay, noise gate cerdas, &amp; peredam gema anti-storing.
+        </p>
+
+        <div style="display:flex; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+          <button class="btn" id="btnWinSpeaker" onclick="toggleWinSpeaker()" style="flex:1; justify-content:center;">🔊 Dengar di PC</button>
+          <button class="btn btn-primary" id="btnWinMic" onclick="toggleWinMic()" style="flex:1; justify-content:center;">🎤 Mic PC</button>
         </div>
-        <div class="clip-row">
-          <input class="input" id="clipInput" placeholder="Tempel teks atau link untuk dikirim ke HP..." style="flex:1;" onkeydown="if(event.key==='Enter')sendClip()" />
-          <button class="btn btn-primary btn-sm" onclick="sendClip()">Kirim</button>
+
+        <div style="margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; font-size:0.76rem; color:var(--muted); margin-bottom:5px;">
+            <span>Level Suara Real-Time</span>
+            <a href="/obs-audio" target="_blank" style="color:var(--primary); text-decoration:none; font-weight:600;">Buka OBS Audio →</a>
+          </div>
+          <div class="progress-track" style="margin:0; height:8px;"><div class="progress-fill" id="winAudioMeter"></div></div>
         </div>
-        <div class="clip-list" id="clipList">
-          <div style="font-size:0.82rem; color:var(--muted);">Belum ada clip teks.</div>
+
+        <div class="obs-box">
+          <div class="obs-row">
+            <span>OBS Browser</span>
+            <code id="obsBrowserUrl">/obs-audio</code>
+            <button class="btn btn-sm" onclick="copyText(document.getElementById('obsBrowserUrl').textContent)">Salin</button>
+          </div>
+          <div class="obs-row">
+            <span>OBS WAV Stream</span>
+            <code id="obsWavUrl">/api/audio/stream.wav</code>
+            <button class="btn btn-sm" onclick="copyText(document.getElementById('obsWavUrl').textContent)">Salin</button>
+          </div>
         </div>
       </section>
     </div>
-  </main>
+  </section>
+
+  <!-- TAB 3: TEKS -->
+  <section class="tab-pane" id="paneText">
+    <div class="clip-wrap">
+      <section class="panel">
+        <div class="panel-head">
+          <div>
+            <h2 class="panel-title">Kirim Teks / Link ke HP</h2>
+            <div class="panel-sub" style="margin-top:3px;">Setiap teks masuk otomatis tersalin ke clipboard HP (siap Paste).</div>
+          </div>
+        </div>
+
+        <div class="clip-row">
+          <input class="input" id="clipInput" placeholder="Ketik atau tempel teks/link..." style="flex:1;" onkeydown="if(event.key==='Enter')sendClip()" />
+          <button class="btn btn-primary" onclick="sendClip()">Kirim</button>
+        </div>
+
+        <div class="clip-list" id="clipList">
+          <div class="empty-state">Belum ada riwayat teks.</div>
+        </div>
+      </section>
+    </div>
+  </section>
 </div>
 
 <!-- Preview Modal -->
@@ -371,7 +461,7 @@
     <div class="modal-head">
       <strong id="previewTitle" style="white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">Preview</strong>
       <div style="display:flex; gap:8px;">
-        <a id="previewDownloadBtn" class="btn btn-primary btn-sm" download>⬇ Unduh</a>
+        <a id="previewDownloadBtn" class="btn btn-primary btn-sm" download>Unduh</a>
         <button class="btn btn-sm" onclick="closePreview()">✕ Tutup</button>
       </div>
     </div>
@@ -382,15 +472,33 @@
 <!-- PIN Auth Modal -->
 <div class="modal-backdrop" id="pinModal">
   <div class="modal pin-card">
-    <h2 style="margin:0 0 6px;">🔒 Studio Terkunci PIN</h2>
-    <p style="margin:0; font-size:0.85rem; color:var(--muted);">Masukkan 4 digit PIN yang ditampilkan di aplikasi Tota Sharing Studio pada HP Anda.</p>
+    <h2 style="margin:0 0 6px;">Studio Terkunci PIN</h2>
+    <p style="margin:0; font-size:0.85rem; color:var(--muted);">Masukkan PIN yang terlihat di aplikasi HP Anda.</p>
     <input class="input pin-input" id="pinInput" maxlength="6" type="password" inputmode="numeric" placeholder="••••" onkeydown="if(event.key==='Enter')submitPin()" />
     <div id="pinError" style="color:var(--danger); font-size:0.82rem; min-height:20px; margin-bottom:8px;"></div>
-    <button class="btn btn-primary" style="width:100%; justify-content:center;" onclick="submitPin()">Buka Akses Studio</button>
+    <button class="btn btn-primary" style="width:100%; justify-content:center;" onclick="submitPin()">Buka Akses</button>
   </div>
 </div>
 
+<div class="toast" id="toastBox">Tersalin</div>
+
 <script>
+const savedTheme = localStorage.getItem('tota_theme') ||
+  (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+applyTheme(savedTheme);
+
+function applyTheme(t) {
+  document.documentElement.setAttribute('data-theme', t);
+  const btn = document.getElementById('themeBtn');
+  if (btn) btn.textContent = t === 'dark' ? '☀️' : '🌙';
+}
+
+function toggleTheme() {
+  const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  localStorage.setItem('tota_theme', next);
+  applyTheme(next);
+}
+
 let studioToken = localStorage.getItem('tota_studio_token') || '';
 let currentFolderId = '';
 let currentPath = '';
@@ -401,6 +509,25 @@ let mountedFolders = [];
 let uploadJobs = [];
 let activeUploads = 0;
 const MAX_CONCURRENT_UPLOADS = 2;
+
+function showToast(msg) {
+  const el = document.getElementById('toastBox');
+  el.textContent = msg;
+  el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 1800);
+}
+
+function switchTab(name) {
+  const map = {
+    files: ['tabBtnFiles', 'paneFiles'],
+    media: ['tabBtnMedia', 'paneMedia'],
+    text: ['tabBtnText', 'paneText']
+  };
+  for (const [k, [bId, pId]] of Object.entries(map)) {
+    document.getElementById(bId).classList.toggle('active', k === name);
+    document.getElementById(pId).classList.toggle('active', k === name);
+  }
+}
 
 function authHeaders(extra = {}) {
   const h = { ...extra };
@@ -434,20 +561,19 @@ async function loadInfo() {
   try {
     const res = await fetch('/api/info', { headers: authHeaders() });
     const info = await res.json();
-    document.getElementById('deviceLabel').textContent =
-      `${info.deviceName} • Wi-Fi P2P Lokal (Port ${info.port})`;
+    document.getElementById('deviceLabel').textContent = `${info.deviceName} • Port ${info.port}`;
     document.getElementById('statSent').textContent = formatBytes(info.totalBytesSent);
     document.getElementById('statRecv').textContent = formatBytes(info.totalBytesReceived);
     mountedFolders = info.mountedFolders || [];
 
     const targetSel = document.getElementById('uploadTarget');
     const prevVal = targetSel.value;
-    targetSel.innerHTML = `<option value="downloads">Downloads / Tota Sharing Studio (Default)</option>`;
+    targetSel.innerHTML = `<option value="downloads">Download / Tota Sharing Studio (Default)</option>`;
     for (const f of mountedFolders) {
       if (f.canWrite) {
         const opt = document.createElement('option');
         opt.value = f.id;
-        opt.textContent = `📁 ${f.name} (Folder HP)`;
+        opt.textContent = `📁 ${f.name}`;
         targetSel.appendChild(opt);
       }
     }
@@ -464,7 +590,6 @@ async function loadInfo() {
     document.getElementById('pinModal').classList.remove('open');
     return true;
   } catch (e) {
-    console.error(e);
     return false;
   }
 }
@@ -522,7 +647,7 @@ async function browse(folderId = '', path = '') {
 
 function renderBreadcrumbs(folderName) {
   const bc = document.getElementById('breadcrumbs');
-  let html = `<span class="crumb" onclick="browse('', '')">🏠 Root HP</span>`;
+  let html = `<span class="crumb" onclick="browse('', '')">Root HP</span>`;
   if (currentFolderId) {
     html += `<span class="crumb-sep">/</span><span class="crumb" onclick="browse('${esc(currentFolderId)}', '')">${esc(folderName || currentFolderId)}</span>`;
     if (currentPath) {
@@ -546,8 +671,8 @@ function renderList() {
   if (!filtered.length) {
     listEl.innerHTML = `<div class="empty-state">${
       !currentFolderId
-        ? 'Belum ada folder/file yang dibagikan. Gunakan "Mount Folder HP" atau "Pilih Foto/File" di aplikasi Android.'
-        : 'Folder ini kosong atau tidak ada file yang cocok.'
+        ? 'Belum ada folder dibagikan. Pilih Folder HP / Foto / Dokumen di aplikasi HP.'
+        : 'Folder ini kosong.'
     }</div>`;
     return;
   }
@@ -630,8 +755,8 @@ function updateZipButton() {
   const btn = document.getElementById('btnZipSelected');
   btn.disabled = selectedPaths.size === 0;
   btn.textContent = selectedPaths.size > 0
-    ? `⬇ Unduh Terpilih (${selectedPaths.size}) ZIP`
-    : '⬇ Unduh Terpilih (ZIP)';
+    ? `ZIP (${selectedPaths.size})`
+    : 'Unduh ZIP';
 }
 
 async function downloadSelectedZip() {
@@ -685,8 +810,8 @@ function openPreview(idx) {
     body.innerHTML = `<iframe src="${previewUrl}" style="width:100%; height:68vh; border:none; border-radius:10px;"></iframe>`;
   } else {
     body.innerHTML = `<div style="padding:26px;">
-      <p style="color:var(--muted)">Preview langsung tidak tersedia untuk tipe <code>${esc(mime || 'binary')}</code> (${formatBytes(item.size)}).</p>
-      <a class="btn btn-primary" href="${dlUrl}" download="${esc(item.name)}">⬇ Unduh File Sekarang</a>
+      <p style="color:var(--muted)">Preview tidak tersedia untuk tipe <code>${esc(mime || 'binary')}</code> (${formatBytes(item.size)}).</p>
+      <a class="btn btn-primary" href="${dlUrl}" download="${esc(item.name)}">Unduh File</a>
     </div>`;
   }
   document.getElementById('previewModal').classList.add('open');
@@ -718,7 +843,7 @@ async function deleteItem(folderId, path, name) {
   else alert('Gagal menghapus item.');
 }
 
-// --- High-Speed Drag & Drop / File & Folder Upload ---
+// --- Drag & Drop Uploads ---
 const dropzone = document.getElementById('dropzone');
 dropzone.addEventListener('dragover', e => { e.preventDefault(); dropzone.classList.add('dragover'); });
 dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
@@ -872,7 +997,7 @@ function renderQueue() {
         : j.status === 'queued'
           ? 'Antre'
           : j.status === 'cancelled' ? 'Dibatalkan' : 'Gagal';
-    const color = j.status === 'done' ? 'var(--emerald)' : j.status === 'error' ? 'var(--danger)' : 'var(--cyan)';
+    const color = j.status === 'done' ? 'var(--emerald)' : j.status === 'error' ? 'var(--danger)' : 'var(--primary)';
     return `<div class="queue-item">
       <div class="queue-top">
         <span class="name" title="${esc(j.relPath)}">${esc(j.relPath)}</span>
@@ -889,7 +1014,7 @@ function renderQueue() {
   }).join('');
 }
 
-// --- Local Clip ---
+// --- Clips / Text Drop ---
 async function loadClips() {
   try {
     const res = await apiFetch('/api/clips');
@@ -897,13 +1022,13 @@ async function loadClips() {
     const clips = data.clips || [];
     const el = document.getElementById('clipList');
     if (!clips.length) {
-      el.innerHTML = `<div style="font-size:0.82rem; color:var(--muted);">Belum ada clip teks.</div>`;
+      el.innerHTML = `<div class="empty-state">Belum ada riwayat teks.</div>`;
       return;
     }
     el.innerHTML = clips.map(c => `
       <div class="clip-card">
         <div>
-          <div style="font-size:0.72rem; color:var(--cyan); font-weight:700; margin-bottom:2px;">${esc(c.sender)}</div>
+          <div style="font-size:0.73rem; color:var(--primary); font-weight:700; margin-bottom:2px;">${esc(c.sender)}</div>
           <div>${esc(c.text)}</div>
         </div>
         <button class="btn btn-sm" onclick="copyText(${JSON.stringify(c.text)})">Salin</button>
@@ -922,10 +1047,12 @@ async function sendClip() {
   });
   input.value = '';
   loadClips();
+  showToast('Teks dikirim ke clipboard HP');
 }
 
 function copyText(t) {
   navigator.clipboard?.writeText(t);
+  showToast('Disalin ke clipboard');
 }
 
 // --- Live P2P Audio WebSocket ---
@@ -936,6 +1063,12 @@ let winMicOn = false;
 let nextPlayTime = 0;
 let micStream = null;
 let micProcessor = null;
+let hasActiveAudio = false;
+let hasActiveCam = false;
+
+function updateMediaLiveBadge() {
+  document.getElementById('mediaLiveBadge').classList.toggle('on', hasActiveAudio || hasActiveCam);
+}
 
 function ensureAudioCtx() {
   if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000, latencyHint: 'interactive' });
@@ -958,7 +1091,7 @@ function initAudioWs() {
   audioWs = new WebSocket(`${proto}//${location.host}/ws/audio?name=Windows%20Browser`);
   audioWs.binaryType = 'arraybuffer';
   audioWs.onopen = () => {
-    document.getElementById('audioMicBadge').textContent = 'Terhubung • Mic Idle';
+    document.getElementById('audioMicBadge').textContent = 'Terhubung • Siap';
   };
   audioWs.onmessage = ev => {
     if (typeof ev.data === 'string') {
@@ -967,10 +1100,12 @@ function initAudioWs() {
         if (msg.type === 'mic_revoked') {
           stopWinMic(false);
         } else if (msg.type === 'state') {
+          hasActiveAudio = !!msg.activeMicName;
+          updateMediaLiveBadge();
           const badge = document.getElementById('audioMicBadge');
           badge.textContent = msg.activeMicName
-            ? `Mic Aktif: ${msg.activeMicName} (${(msg.peers || []).length} perangkat)`
-            : `Mic Idle • ${(msg.peers || []).length} perangkat`;
+            ? `Mic Aktif: ${msg.activeMicName}`
+            : `Siap • ${(msg.peers || []).length} device`;
         }
       } catch (_) {}
       return;
@@ -1019,7 +1154,7 @@ async function toggleWinMic() {
     return;
   }
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-    alert('Mic browser memerlukan localhost/HTTPS di beberapa browser. Gunakan HP sebagai Mic atau OBS Browser Source.');
+    alert('Mic browser memerlukan localhost/HTTPS di beberapa browser. Gunakan HP sebagai Mic.');
     return;
   }
   try {
@@ -1095,6 +1230,8 @@ function initCameraWs() {
         if (msg.type === 'camera_revoked') {
           stopWebCam(false);
         } else if (msg.type === 'camera_state') {
+          hasActiveCam = !!msg.activeCameraName;
+          updateMediaLiveBadge();
           document.getElementById('camBadge').textContent =
             msg.activeCameraName ? `Live: ${msg.activeCameraName}` : 'Kamera Idle';
           if (!msg.activeCameraName && !webCamOn) {
@@ -1161,6 +1298,8 @@ async function startWebCamWithIndex(idx) {
       camWs.send(JSON.stringify({ type: 'claim_camera' }));
     }
     webCamOn = true;
+    hasActiveCam = true;
+    updateMediaLiveBadge();
     const btn = document.getElementById('btnWebCam');
     btn.classList.add('btn-danger');
     btn.textContent = '⏹ Stop Kamera PC';
@@ -1200,7 +1339,7 @@ function stopWebCam(sendRelease) {
   document.getElementById('btnCycleCam').style.display = 'none';
   const btn = document.getElementById('btnWebCam');
   btn.classList.remove('btn-danger');
-  btn.textContent = '📹 Bagikan Kamera Web/PC';
+  btn.textContent = '📹 Kamera PC';
 }
 
 async function refreshAll() {

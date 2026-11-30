@@ -28,7 +28,6 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -63,13 +62,73 @@ fun FilesAccessScreen(
   onSelectUploadDestination: (String) -> Unit,
   modifier: Modifier = Modifier,
 ) {
+  val activeCustomFolder =
+    mountedFolders.firstOrNull { it.id == uploadDestinationId && it.canWrite }
+  val isDefaultDownload = uploadDestinationId == "downloads" || activeCustomFolder == null
+  val activeSaveName =
+    activeCustomFolder?.displayName ?: "Download / Tota Sharing Studio (Default)"
+
   Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
     LazyColumn(
-      modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
-      contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
-      verticalArrangement = Arrangement.spacedBy(12.dp),
+      modifier = Modifier.widthIn(max = 680.dp).fillMaxSize(),
+      contentPadding = PaddingValues(horizontal = 18.dp, vertical = 14.dp),
+      verticalArrangement = Arrangement.spacedBy(14.dp),
     ) {
-      // 3-Icon Action Dock
+      // 1. Clean Save Destination Banner right at the top
+      item {
+        Surface(
+          shape = RoundedCornerShape(22.dp),
+          color = MaterialTheme.colorScheme.surface,
+          tonalElevation = 1.dp,
+          border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
+          modifier = Modifier.fillMaxWidth(),
+        ) {
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            Icon(
+              Icons.Rounded.DownloadDone,
+              contentDescription = null,
+              tint = MaterialTheme.colorScheme.secondary,
+              modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+              Text(
+                text = "Simpan File Masuk ke",
+                fontSize = 11.sp,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+              Text(
+                text = activeSaveName,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
+            if (!isDefaultDownload) {
+              TextButton(
+                onClick = { onSelectUploadDestination("downloads") },
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+              ) {
+                Text("Default", fontSize = 11.sp)
+              }
+            }
+            FilledTonalButton(
+              onClick = onPickSaveFolderClick,
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+              modifier = Modifier.minimumInteractiveComponentSize(),
+            ) {
+              Text("Ubah", fontSize = 12.sp)
+            }
+          }
+        }
+      }
+
+      // 2. Clean 3-Tile File Share Actions
       item {
         Row(
           modifier = Modifier.fillMaxWidth(),
@@ -77,7 +136,7 @@ fun FilesAccessScreen(
         ) {
           StudioIconTile(
             icon = Icons.Rounded.CreateNewFolder,
-            caption = "Mount Folder",
+            caption = "Folder HP",
             active = mountedFolders.isNotEmpty(),
             onClick = onMountFolderClick,
             modifier = Modifier.weight(1f),
@@ -92,7 +151,7 @@ fun FilesAccessScreen(
           )
           StudioIconTile(
             icon = Icons.Rounded.Description,
-            caption = "Semua File",
+            caption = "Dokumen",
             onClick = onPickDocumentsClick,
             modifier = Modifier.weight(1f),
             tag = "pick_documents_button",
@@ -104,39 +163,56 @@ fun FilesAccessScreen(
         item {
           Text(
             text = "Folder Terpasang (${mountedFolders.size})",
-            fontSize = 11.sp,
+            fontSize = 12.sp,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
         }
         items(mountedFolders, key = { it.id }) { folder ->
+          val isSaveTarget = uploadDestinationId == folder.id && folder.canWrite
           Surface(
+            onClick = { if (folder.canWrite) onSelectUploadDestination(folder.id) },
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            border =
+              BorderStroke(
+                1.dp,
+                if (isSaveTarget) MaterialTheme.colorScheme.secondary.copy(alpha = 0.65f)
+                else MaterialTheme.colorScheme.outline.copy(alpha = 0.4f),
+              ),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Row(
-              modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+              modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
               verticalAlignment = Alignment.CenterVertically,
               horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {
               Icon(
                 Icons.Rounded.Folder,
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.tertiary,
+                tint =
+                  if (isSaveTarget) MaterialTheme.colorScheme.secondary
+                  else MaterialTheme.colorScheme.tertiary,
               )
               Column(modifier = Modifier.weight(1f)) {
                 Text(
                   text = folder.displayName,
-                  style = MaterialTheme.typography.titleMedium,
+                  fontSize = 14.sp,
+                  fontWeight = FontWeight.SemiBold,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                  text = if (folder.canWrite) "Baca & Tulis" else "Baca Saja",
+                  text =
+                    when {
+                      isSaveTarget -> "Lokasi simpan aktif • Baca & Tulis"
+                      folder.canWrite -> "Ketuk untuk jadikan lokasi simpan"
+                      else -> "Baca Saja"
+                    },
                   fontSize = 11.sp,
-                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                  color =
+                    if (isSaveTarget) MaterialTheme.colorScheme.secondary
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
               }
               IconButton(
@@ -163,12 +239,12 @@ fun FilesAccessScreen(
             verticalAlignment = Alignment.CenterVertically,
           ) {
             Text(
-              text = "Quick Share (${quickFiles.size})",
-              fontSize = 11.sp,
+              text = "File Dibagikan (${quickFiles.size})",
+              fontSize = 12.sp,
               fontWeight = FontWeight.SemiBold,
               color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            TextButton(onClick = onClearQuickFiles) { Text("Hapus", fontSize = 11.sp) }
+            TextButton(onClick = onClearQuickFiles) { Text("Bersihkan", fontSize = 11.sp) }
           }
         }
         items(quickFiles, key = { it.id }) { file ->
@@ -176,7 +252,7 @@ fun FilesAccessScreen(
           Surface(
             shape = RoundedCornerShape(14.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.4f)),
             modifier = Modifier.fillMaxWidth(),
           ) {
             Row(
@@ -210,7 +286,8 @@ fun FilesAccessScreen(
               Column(modifier = Modifier.weight(1f)) {
                 Text(
                   text = file.displayName,
-                  style = MaterialTheme.typography.titleMedium,
+                  fontSize = 13.sp,
+                  fontWeight = FontWeight.SemiBold,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
@@ -241,119 +318,20 @@ fun FilesAccessScreen(
         item {
           Surface(
             shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f),
             modifier = Modifier.fillMaxWidth(),
           ) {
-            Column(
-              modifier = Modifier.padding(20.dp),
-              horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-              Text(
-                text = "Pilih Mount Folder atau Media/File di atas untuk akses dari Windows",
-                fontSize = 12.sp,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-              )
-            }
-          }
-        }
-      }
-
-      // Custom Save Location Selector (Default: Download)
-      item {
-        val activeCustomFolder =
-          mountedFolders.firstOrNull { it.id == uploadDestinationId && it.canWrite }
-        val activeSaveName =
-          activeCustomFolder?.displayName ?: "Download / Tota Sharing Studio (Default)"
-
-        Surface(
-          shape = RoundedCornerShape(16.dp),
-          color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
-          modifier = Modifier.fillMaxWidth(),
-        ) {
-          Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(
-              modifier = Modifier.fillMaxWidth(),
-              horizontalArrangement = Arrangement.SpaceBetween,
-              verticalAlignment = Alignment.CenterVertically,
-            ) {
-              Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.weight(1f),
-              ) {
-                Icon(
-                  Icons.Rounded.DownloadDone,
-                  contentDescription = null,
-                  tint = MaterialTheme.colorScheme.secondary,
-                  modifier = Modifier.size(16.dp),
-                )
-                Column {
-                  Text(
-                    text = "Lokasi Simpan File Diterima",
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                  )
-                  Text(
-                    text = "Aktif: $activeSaveName",
-                    fontSize = 11.sp,
-                    color = MaterialTheme.colorScheme.secondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                  )
-                }
-              }
-              FilledTonalButton(
-                onClick = onPickSaveFolderClick,
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                modifier = Modifier.minimumInteractiveComponentSize(),
-              ) {
-                Text("Pilih Folder", fontSize = 11.sp)
-              }
-            }
-
-            DestinationOption(
-              label = "Download / Tota Sharing Studio (Default)",
-              selected = uploadDestinationId == "downloads" || activeCustomFolder == null,
-              onClick = { onSelectUploadDestination("downloads") },
+            Text(
+              text = "Pilih Folder HP, Foto/Video, atau Dokumen di atas untuk langsung diakses dari PC.",
+              fontSize = 12.sp,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              modifier = Modifier.padding(18.dp),
             )
-
-            mountedFolders.filter { it.canWrite }.forEach { folder ->
-              DestinationOption(
-                label = folder.displayName,
-                selected = uploadDestinationId == folder.id,
-                onClick = { onSelectUploadDestination(folder.id) },
-              )
-            }
           }
         }
       }
 
-      item { Spacer(modifier = Modifier.height(8.dp)) }
-    }
-  }
-}
-
-@Composable
-private fun DestinationOption(
-  label: String,
-  selected: Boolean,
-  onClick: () -> Unit,
-) {
-  Surface(
-    onClick = onClick,
-    shape = RoundedCornerShape(10.dp),
-    color =
-      if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.10f)
-      else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
-    modifier = Modifier.fillMaxWidth().minimumInteractiveComponentSize(),
-  ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
-      RadioButton(selected = selected, onClick = onClick)
-      Text(text = label, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+      item { Spacer(modifier = Modifier.height(6.dp)) }
     }
   }
 }

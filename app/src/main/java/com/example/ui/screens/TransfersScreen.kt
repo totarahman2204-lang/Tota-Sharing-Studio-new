@@ -81,18 +81,26 @@ fun TransfersScreen(
       // Compact Clip Drop bar
       item {
         Surface(
-          shape = RoundedCornerShape(16.dp),
+          shape = RoundedCornerShape(22.dp),
           color = MaterialTheme.colorScheme.surface,
-          border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)),
+          tonalElevation = 1.dp,
+          border = BorderStroke(0.5.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)),
           modifier = Modifier.fillMaxWidth(),
         ) {
-          Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+          Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Row(
               modifier = Modifier.fillMaxWidth(),
               horizontalArrangement = Arrangement.SpaceBetween,
               verticalAlignment = Alignment.CenterVertically,
             ) {
-              Text("Clip Teks Cepat", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+              Column {
+                Text("Clip Teks Cepat", fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                Text(
+                  "Teks masuk otomatis disalin ke clipboard",
+                  fontSize = 11.sp,
+                  color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+              }
               if (clips.isNotEmpty()) {
                 TextButton(onClick = onClearClips) { Text("Hapus", fontSize = 11.sp) }
               }
@@ -105,7 +113,7 @@ fun TransfersScreen(
               OutlinedTextField(
                 value = clipDraft,
                 onValueChange = { clipDraft = it },
-                placeholder = { Text("Teks / link...", fontSize = 12.sp) },
+                placeholder = { Text("Tulis / tempel teks ke PC...", fontSize = 12.sp) },
                 singleLine = true,
                 modifier = Modifier.weight(1f).testTag("clip_input_field"),
               )
