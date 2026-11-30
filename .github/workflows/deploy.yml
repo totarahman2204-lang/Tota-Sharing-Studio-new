@@ -1,22 +1,13 @@
-name: Build Tota Sharing Studio APK
+name: Build APK Tota Sharing Studio
 
 on:
   push:
-    branches: [ "main", "master" ]
-  pull_request:
-    branches: [ "main", "master" ]
+    branches: ["main", "master"]
   workflow_dispatch:
 
-env:
-  APP_NAME: "Tota Sharing Studio"
-  PACKAGE_ID: "com.totasharing.studio"
-  APK_OUTPUT_NAME: "Tota-Sharing-Studio"
-  GRADLE_VERSION: "9.3.1"
-  ANDROID_HOME: /usr/local/lib/android/sdk
-  ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
-
 jobs:
-  build:
+  build-android:
+    name: Build Debug APK
     runs-on: ubuntu-latest
 
     steps:
@@ -26,84 +17,55 @@ jobs:
       - name: Setup Java (JDK 21)
         uses: actions/setup-java@v4
         with:
-          distribution: temurin
-          java-version: "21"
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Setup Android SDK Packages & Licenses
+        run: |
+          SDK_DIR="${ANDROID_HOME:-$ANDROID_SDK_ROOT}"
+          yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --licenses > /dev/null 2>&1 || true
+          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" --update || true
+          "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK_DIR" \
+            "platform-tools" \
+            "build-tools;36.0.0" \
+            "platforms;android-36" \
+            "platforms;android-36.1" || true
 
       - name: Setup Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: ${{ env.GRADLE_VERSION }}
+          gradle-version: '9.3.1'
 
-      - name: Ensure Android SDK & Accept Licenses
+      - name: Prepare Signing Keystore & Environment
         run: |
-          SDKMANAGER=""
-          if command -v sdkmanager >/dev/null 2>&1; then
-            SDKMANAGER="sdkmanager"
-          elif [ -x "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" ]; then
-            SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-          else
-            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name "sdkmanager" -type f 2>/dev/null | head -n 1)
+          rm -f local.properties
+          if [ -f "debug.keystore.base64" ] && [ ! -s "debug.keystore" ]; then
+            base64 -d debug.keystore.base64 > debug.keystore
           fi
-
-          if [ -n "$SDKMANAGER" ]; then
-            yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
-            "$SDKMANAGER" --sdk_root="$ANDROID_HOME" "platform-tools" "platforms;android-35" "build-tools;35.0.0" >/dev/null 2>&1 || true
-            yes | "$SDKMANAGER" --sdk_root="$ANDROID_HOME" --licenses >/dev/null 2>&1 || true
+          if [ ! -s "debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
           fi
-
-      - name: Locate Android Project & Configure App
-        run: |
-          SETTINGS_FILE=$(find . -maxdepth 4 \( -name "settings.gradle" -o -name "settings.gradle.kts" \) | head -n 1)
-          if [ -n "$SETTINGS_FILE" ]; then
-            PROJECT_DIR=$(dirname "$SETTINGS_FILE")
-          else
-            APP_GRADLE=$(find . -maxdepth 4 \( -name "build.gradle" -o -name "build.gradle.kts" \) | head -n 1)
-            if [ -z "$APP_GRADLE" ]; then
-              echo "File build.gradle / build.gradle.kts tidak ditemukan di repository."
-              exit 1
-            fi
-            PROJECT_DIR=$(dirname "$APP_GRADLE")
+          if [ ! -f ".env" ] && [ -f ".env.example" ]; then
+            cp .env.example .env
           fi
-
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-          echo "sdk.dir=$ANDROID_HOME" > "$PROJECT_DIR/local.properties"
-
-          find "$PROJECT_DIR" -maxdepth 3 \( -name "build.gradle" -o -name "build.gradle.kts" \) | while read -r file; do
-            sed -i -E "s/(applicationId[[:space:]]*=*[[:space:]]*[\"'])[^\"']+([\"'])/\1${PACKAGE_ID}\2/g" "$file"
-            sed -i -E "s/(namespace[[:space:]]*=*[[:space:]]*[\"'])[^\"']+([\"'])/\1${PACKAGE_ID}\2/g" "$file"
-          done
-
-          find "$PROJECT_DIR" -path "*/res/values*/strings.xml" | while read -r xml; do
-            sed -i -E "s|(<string name=\"app_name\">)[^<]*(</string>)|\1${APP_NAME}\2|g" "$xml"
-          done
-
-          echo "Proyek: $PROJECT_DIR | Nama App: $APP_NAME | Package: $PACKAGE_ID"
 
       - name: Build Debug APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: |
-          gradle wrapper --gradle-version "${{ env.GRADLE_VERSION }}"
-          chmod +x ./gradlew
-          ./gradlew assembleDebug --no-daemon --stacktrace
-
-      - name: Collect APK Artifact
-        run: |
-          mkdir -p "${{ github.workspace }}/output_apk"
-          FOUND_APK=$(find "${{ github.workspace }}" -path "*/build/outputs/apk/debug/*.apk" -type f | head -n 1)
-          if [ -z "$FOUND_APK" ]; then
-            FOUND_APK=$(find "${{ github.workspace }}" -name "*.apk" -not -path "${{ github.workspace }}/output_apk/*" -type f | head -n 1)
-          fi
-
-          if [ -z "$FOUND_APK" ]; then
-            echo "File APK tidak ditemukan setelah build."
-            exit 1
-          fi
-
-          cp "$FOUND_APK" "${{ github.workspace }}/output_apk/${APK_OUTPUT_NAME}.apk"
-          ls -lh "${{ github.workspace }}/output_apk/"
+        run: gradle :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ env.APK_OUTPUT_NAME }}
-          path: output_apk/*.apk
+          name: Tota-Sharing-Studio-APK
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
