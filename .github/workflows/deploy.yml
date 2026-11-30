@@ -13,7 +13,6 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
       GRADLE_OPTS: "-Dorg.gradle.daemon=false -Xmx4g"
       APP_NAME: "Tota Sharing Studio"
-      PACKAGE_ID: "com.totasharing.studio"
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -24,15 +23,8 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Configure App Name & Package ID
+      - name: Configure App Name
         run: |
-          for f in app/build.gradle app/build.gradle.kts build.gradle build.gradle.kts; do
-            if [ -f "$f" ]; then
-              sed -i -E "s/(applicationId[[:space:]]*=*[[:space:]]*[\"'])[^\"']+([\"'])/\1${PACKAGE_ID}\2/g" "$f"
-              sed -i -E "s/(namespace[[:space:]]*=*[[:space:]]*[\"'])[^\"']+([\"'])/\1${PACKAGE_ID}\2/g" "$f"
-            fi
-          done
-
           find . -path "*/res/values*/strings.xml" -type f | while read -r xml; do
             sed -i -E "s|(<string name=\"app_name\">)[^<]*(</string>)|\1${APP_NAME}\2|g" "$xml"
           done
