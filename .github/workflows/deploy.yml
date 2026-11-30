@@ -1,40 +1,45 @@
 name: Build APK Android
-​on:
-push:
-branches: ["main"]
-workflow_dispatch:
-​jobs:
-build-android:
-runs-on: ubuntu-latest
-steps:
-- name: Checkout Kode
-uses: actions/checkout@v4
-​- name: Setup Node.js
-uses: actions/setup-node@v4
-with:
-node-version: '20'
-​- name: Setup Java JDK 17
-uses: actions/setup-java@v4
-with:
-distribution: 'temurin'
-java-version: '17'
-​- name: Siapkan Struktur & Build APK Android
-run: |
-yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
-npm install -g cordova
-​# Ubah ID paket dan nama aplikasi Anda di baris bawah ini:
-cordova create app_build com.totastudio.aplikasibaru "Aplikasi Baru"
-​rm -rf app_build/www/*
-if [ -d "www" ]; then
-cp -r www/* app_build/www/
-elif [ -f "index.html" ]; then
-cp index.html app_build/www/index.html
-fi
-​cd app_build
-cordova platform add android
-cordova build android
-​- name: Upload File APK
-uses: actions/upload-artifact@v4
-with:
-name: Aplikasi-Baru-APK
-path: app_build/platforms/android/app/build/outputs/apk/debug/app-debug.apk
+
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Kode
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Setup Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Siapkan Struktur & Build APK Android
+        run: |
+          yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
+          npm install -g cordova
+          cordova create app_build com.totastudio.aplikasibaru "Aplikasi Baru"
+          rm -rf app_build/www/*
+          if [ -d "www" ]; then
+            cp -r www/* app_build/www/
+          elif [ -f "index.html" ]; then
+            cp index.html app_build/www/index.html
+          fi
+          cd app_build
+          cordova platform add android
+          cordova build android
+
+      - name: Upload File APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aplikasi-Baru-APK
+          path: app_build/platforms/android/app/build/outputs/apk/debug/app-debug.apk
